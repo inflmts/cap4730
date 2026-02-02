@@ -5,6 +5,7 @@
 
 
 #include <iostream>
+#include <math.h>
 
 void framebuffer_size_callback(GLFWwindow* window, int width, int height);
 void processInput(GLFWwindow *window);
@@ -157,17 +158,91 @@ int main()
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 
     // Create the image (RGB Array) to be displayed
-    const int width  = 8; // keep it in powers of 2!
-    const int height = 8; // keep it in powers of 2!
+    const int width  = 256; // keep it in powers of 2!
+    const int height = 256; // keep it in powers of 2!
     unsigned char image[width*height*3];
-    for(int i = 0; i < height; i++)
+    unsigned char *pixel = image;
+
+    struct Vector3
     {
-        for (int j = 0; j < width; j++)
-        {
-            int idx = (i * width + j) * 3;
-            image[idx] = (unsigned char) (255 * i*j/height/width)  ; //((i+j) % 2) * 255;
-            image[idx+1] = 0;
-            image[idx+2] = 0;
+        double x, y, z;
+        Vector3 operator-() const { return { -x, -y, -z }; }
+        Vector3 operator+(const Vector3& other) const { return { x + other.x, y + other.y, z + other.z }; }
+        Vector3 operator-(const Vector3& other) const { return { x - other.x, y - other.y, z - other.z }; }
+        Vector3 operator*(double m) const { return { x * m, y * m, z * m }; }
+        Vector3 operator/(double m) const { return { x / m, y / m, z / m }; }
+        double dot(const Vector3& other) const { return x * other.x + y * other.y + z * other.z; }
+        Vector3 cross(const Vector3& other) const { return { y * other.z - z * other.y, z * other.x - x * other.z, x * other.y - y * other.x }; }
+        double lensq() const { return x * x + y * y + z * z; }
+    };
+
+    struct Color3
+    {
+        unsigned char r, g, b;
+    };
+
+    struct Sphere
+    {
+        Vector3 position;
+        double radius;
+        Color3 color;
+    };
+
+    Vector3 camera_position = { 0.0, 0.0, 5.0 };
+    Vector3 camera_direction = { 0.0, 0.0, -1.0 };
+    Vector3 camera_up = { 0.0, 1.0, 0.0 };
+
+    Sphere spheres[] = {
+        { { -1.0, 0.0, 1.0 }, 1.6, { 0, 255, 0 } },
+        { { 1.0, 1.0, 0.0 }, 2.0, { 0, 0, 255 } },
+    };
+
+    double camera_scale = 10.0 / width;
+    Vector3 camera_basis_u = camera_direction.cross(camera_up) * camera_scale;
+    Vector3 camera_basis_v = camera_up * camera_scale;
+    Vector3 camera_basis_o = camera_position - camera_basis_u * (width - 1.0) * 0.5 - camera_basis_v * (height - 1.0) * 0.5;
+
+    for (int v = 0; v < height; v++) {
+        for (int u = 0; u < width; u++) {
+            // calculate viewing ray
+            Vector3 ray_origin = camera_basis_o + camera_basis_u * u + camera_basis_v * v;
+            Vector3 ray_direction = camera_direction;
+            Color3 color = { 0, 0, 0 };
+            double closest_t = HUGE_VAL;
+
+            // intersect with spheres
+            // algebraic solution for ray-sphere intersection:
+            // t = -dp ± sqrt((dp)^2 - pp + 1)
+            for (int i = 0; i < 2; ++i) {
+                const Sphere& sphere = spheres[i];
+                Vector3 p = (ray_origin - sphere.position) / sphere.radius;
+                double dp = ray_direction.dot(p);
+                double det = dp * dp - p.lensq() + 1.0;
+                if (det < 0) {
+                    continue; // miss
+                }
+                double a = -dp;
+                double b = sqrt(det);
+                double t0 = a - b;
+                double t1 = a + b;
+                // choose the closest intersection point (least t) that is
+                // still in front of the camera
+                if (t0 > 0) {
+                    if (t0 < closest_t) {
+                        color = sphere.color;
+                        closest_t = t0;
+                    }
+                } else if (t1 > 0) {
+                    if (t1 < closest_t) {
+                        color = sphere.color;
+                        closest_t = t1;
+                    }
+                }
+            }
+
+            *(pixel++) = color.r;
+            *(pixel++) = color.g;
+            *(pixel++) = color.b;
         }
     }
 

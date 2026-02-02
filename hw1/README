@@ -1,0 +1,12 @@
+# Assignment 1
+
+You will need GLFW and GLEW.
+
+To compile the program, either use `make` or:
+
+    g++ -lglfw -lGLEW -lGL main.cpp
+
+Run the program:
+
+    ./a.out
+
