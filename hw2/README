@@ -9,14 +9,10 @@ Due: Mon Feb 16, 2026
 ~~~
 Dependencies
 
-The only required software is a C compiler. However, it is highly recommended to
-install the libraries for PNG support, as the builtin BMP format does not
-support compression and results in substantially larger files.
-
-Required for PNG format:
-
-  * libpng: https://www.libpng.org/pub/png/libpng.html
-  * zlib: https://www.zlib.net
+The only required software is a C compiler. PNG support has been removed to
+avoid the dependencies on libpng and zlib. Note that the builtin BMP format does
+not support compression and results in substantially larger files than the
+equivalent PNG.
 
 Required for exporting the animation:
 
@@ -25,15 +21,8 @@ Required for exporting the animation:
 ~~~
 Compilation
 
-With PNG support:
-
-    make rt
-    # or: gcc -Wall -o rt main.c -lpng -lz -lm -O2
-
-Without PNG support:
-
-    make rtb
-    # or: gcc -Wall -o rtb main.c -lm -O2 -DNO_PNG
+    make
+    # or: gcc -Wall -o rt main.c -lm -O2
 
 ~~~
 Examples

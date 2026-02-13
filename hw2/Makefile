@@ -1,15 +1,10 @@
-CFLAGS := -Wall -lpng -lz -lm
-
 rt: main.c
-	gcc -Wall -o $@ $< -lpng -lz -lm -O2
+	gcc -Wall -o $@ $< -lm -O2
 
-rtb: main.c
-	gcc -Wall -o $@ $< -lm -O2 -DNO_PNG
-
-test.png: rt
+test.bmp: rt
 	./rt $@
 
-test-orth.png: rt
+test-orth.bmp: rt
 	./rt -orth $@
 
 animation.mp4: rt

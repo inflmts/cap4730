@@ -4,10 +4,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifndef NO_PNG
-#include <png.h>
-#endif
-
 #define PI 3.14159265358979323846
 
 typedef struct {
@@ -390,15 +386,13 @@ static void render(unsigned char *image)
 //--------------------------------------
 // EXPORT
 
-#ifdef NO_PNG
-
 // Write the image to an uncompressed BMP file.
 // The file should be opened for writing in binary mode.
 // Note: The file will be *much larger* than the equivalent PNG file.
-// The only reason this format is supported is in case the TAs can't install
-// libpng for whatever reason.
 
 // https://en.wikipedia.org/wiki/BMP_file_format
+
+// https://en.wikipedia.org/wiki/BMP_file_format#Example_1
 
 static int write_image(FILE *file, const unsigned char *data)
 {
@@ -432,8 +426,8 @@ static int write_image(FILE *file, const unsigned char *data)
   const unsigned char *row = data + data_size;
   int row_stride = 3 * scr_width;
 
-  //static unsigned char padding[4];
-  //int pad = 3 - ~row_stride & 3;
+  static unsigned char padding[4];
+  int pad = -row_stride & 3;
 
   // The image is written bottom to top, pixels are inverted (BGR),
   // and each row needs to be padded to a multiple of 4 bytes.
@@ -447,34 +441,13 @@ static int write_image(FILE *file, const unsigned char *data)
       fputc(pixel[1], file);
       fputc(pixel[0], file);
     }
+    if (pad) {
+      fwrite(padding, pad, 1, file);
+    }
   }
 
   return 0;
 }
-
-#else
-
-// Write the image as a PNG file.
-// The file should be opened for writing in binary mode.
-
-static int write_image(FILE *file, const unsigned char *data)
-{
-  png_image image = {
-    .opaque = NULL,
-    .version = PNG_IMAGE_VERSION,
-    .width = scr_width,
-    .height = scr_height,
-    .format = PNG_FORMAT_RGB
-  };
-
-  png_image_write_to_stdio(&image, file, 0, data, 0, NULL);
-
-  png_image_free(&image);
-
-  return 0;
-}
-
-#endif
 
 static const char *const help =
   "Usage: rt [options] [file]\n"
@@ -487,11 +460,7 @@ static const char *const help =
 
 int main(int argc, char **argv)
 {
-#ifdef NO_PNG
   const char *filename = "test.bmp";
-#else
-  const char *filename = "test.png";
-#endif
 
   for (int i = 1; i < argc; ++i) {
     const char *arg = argv[i];
