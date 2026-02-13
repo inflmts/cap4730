@@ -4,7 +4,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifndef NO_PNG
 #include <png.h>
+#endif
 
 #define PI 3.14159265358979323846
 
@@ -49,8 +51,8 @@ static float cam_dx, cam_dy, cam_dz;
 static float cam_ux, cam_uy, cam_uz;
 static float cam_vx, cam_vy, cam_vz;
 
-#define NUM_LIGHTS sizeof(lights) / sizeof(Light)
-#define NUM_SPHERES sizeof(spheres) / sizeof(Sphere)
+#define NUM_LIGHTS (sizeof(lights) / sizeof(Light))
+#define NUM_SPHERES (sizeof(spheres) / sizeof(Sphere))
 
 //--------------------------------------
 // SCENE
@@ -388,6 +390,8 @@ static void render(unsigned char *image)
 //--------------------------------------
 // EXPORT
 
+#ifdef NO_PNG
+
 // Write the image to an uncompressed BMP file.
 // The file should be opened for writing in binary mode.
 // Note: The file will be *much larger* than the equivalent PNG file.
@@ -396,12 +400,12 @@ static void render(unsigned char *image)
 
 // https://en.wikipedia.org/wiki/BMP_file_format
 
-static int write_bmp(FILE *file, const unsigned char *data)
+static int write_image(FILE *file, const unsigned char *data)
 {
   uint32_t data_size = 3 * scr_width * scr_height;
   uint32_t file_size = 54 + data_size;
 
-  #define PACK(x) (x) & 0xff, (x) >> 8 & 0xff, (x) >> 16 & 0xff, (x) >> 24 & 0xff
+#define PACK(x) (x) & 0xff, (x) >> 8 & 0xff, (x) >> 16 & 0xff, (x) >> 24 & 0xff
 
   unsigned char header[54] = {
     'B', 'M',           // file signature
@@ -421,7 +425,7 @@ static int write_bmp(FILE *file, const unsigned char *data)
     0, 0, 0, 0          // all colors are important
   };
 
-  #undef PACK
+#undef PACK
 
   fwrite(header, sizeof(header), 1, file);
 
@@ -448,10 +452,12 @@ static int write_bmp(FILE *file, const unsigned char *data)
   return 0;
 }
 
+#else
+
 // Write the image as a PNG file.
 // The file should be opened for writing in binary mode.
 
-static int write_png(FILE *file, const unsigned char *data)
+static int write_image(FILE *file, const unsigned char *data)
 {
   png_image image = {
     .opaque = NULL,
@@ -468,30 +474,7 @@ static int write_png(FILE *file, const unsigned char *data)
   return 0;
 }
 
-#define FORMAT_AUTO 0
-#define FORMAT_BMP 1
-#define FORMAT_PNG 2
-#define FORMAT_DEFAULT FORMAT_PNG
-
-int detect_format(const char *filename)
-{
-  const char *s, *ext = NULL;
-
-  for (s = filename; *s; ++s)
-    if (*s == '.')
-      ext = s + 1;
-
-  if (!ext)
-    return FORMAT_DEFAULT;
-
-  if (!strcmp(ext, "bmp"))
-    return FORMAT_BMP;
-
-  if (!strcmp(ext, "png"))
-    return FORMAT_PNG;
-
-  return FORMAT_DEFAULT;
-}
+#endif
 
 static const char *const help =
   "Usage: rt [options] [file]\n"
@@ -499,16 +482,16 @@ static const char *const help =
   "  -orth        use orthographic camera\n"
   "  -noshade     disable shaders\n"
   "  -norecurse   disable mirror effects\n"
-  "  -bmp, -png   select output format\n"
   "  -help        show this help message\n"
 ;
 
 int main(int argc, char **argv)
 {
-  // parse command line arguments
-
-  int format = FORMAT_AUTO;
+#ifdef NO_PNG
+  const char *filename = "test.bmp";
+#else
   const char *filename = "test.png";
+#endif
 
   for (int i = 1; i < argc; ++i) {
     const char *arg = argv[i];
@@ -523,10 +506,6 @@ int main(int argc, char **argv)
       init_limit = 0;
     } else if (!strcmp(arg, "-animate")) {
       animate = 1;
-    } else if (!strcmp(arg, "-bmp")) {
-      format = FORMAT_BMP;
-    } else if (!strcmp(arg, "-png")) {
-      format = FORMAT_PNG;
     } else if (*arg != '-') {
       filename = arg;
     } else {
@@ -534,9 +513,6 @@ int main(int argc, char **argv)
       return 2;
     }
   }
-
-  if (format == FORMAT_AUTO)
-    format = detect_format(filename);
 
   unsigned char *image = malloc(3 * scr_width * scr_height);
 
@@ -561,8 +537,6 @@ int main(int argc, char **argv)
 
   render(image);
 
-  // export image
-
   FILE *file = fopen(filename, "wb");
 
   if (!file) {
@@ -570,11 +544,7 @@ int main(int argc, char **argv)
     return 1;
   }
 
-  if (format == FORMAT_BMP) {
-    write_bmp(file, image);
-  } else if (format == FORMAT_PNG) {
-    write_png(file, image);
-  }
+  write_image(file, image);
 
   fclose(file);
 

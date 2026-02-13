@@ -3,6 +3,9 @@ CFLAGS := -Wall -lpng -lz -lm
 rt: main.c
 	gcc -Wall -o $@ $< -lpng -lz -lm -O2
 
+rtb: main.c
+	gcc -Wall -o $@ $< -lm -O2 -DNO_PNG
+
 test.png: rt
 	./rt $@
 
