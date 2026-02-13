@@ -6,6 +6,8 @@
 
 #include <png.h>
 
+#define PI 3.14159265358979323846
+
 typedef struct {
   float x, y, z, dx, dy, dz;
 } Ray;
@@ -20,7 +22,7 @@ typedef struct {
 } Light;
 
 typedef struct {
-  float kd, ks, se;
+  float kd, ks;
   Color color;
   float km;
 } Material;
@@ -35,9 +37,14 @@ typedef struct {
   Material mat;
 } Triangle;
 
-static int scr_width = 256;
+static int scr_width = 384;
 static int scr_height = 256;
+static int orthographic = 0;
+static int no_shade = 0;
+static int init_limit = 2;
+static int animate = 0;
 
+static float cam_x, cam_y, cam_z;
 static float cam_dx, cam_dy, cam_dz;
 static float cam_ux, cam_uy, cam_uz;
 static float cam_vx, cam_vy, cam_vz;
@@ -50,27 +57,32 @@ static float cam_vx, cam_vy, cam_vz;
 
 #define SKY_BLUE { 135, 206, 235 }
 
-#define AMBIENT_LIGHT 0.2f
+#define AMBIENT_LIGHT 0.25
+
+#define NUM_FRAMES 125
 
 static const Light lights[] = {
-  { -8, 20, 0, .8 },
+  { -4, 10, 0, 60 },
 };
 
 static const Sphere spheres[] = {
-  { -1, .75, 0, .75, { 1, .4, 10, { 0, 255, 0 } } },
-  { 0, 3, -1, 1.25, { 1, 1, 10, { 255, 0, 0 }, .km = .6 } },
-  { 2, 1.25, -1, 1.25, { 1, 1, 5, { 170, 0, 255 } } },
-  { 1, .5, .5, .5, { 1, 1, 5, { 0, 85, 255 } } },
+  { -1, .75, 0, .75, { 1, 1, { 0, 255, 0 } } },
+  { 0, 3, -1, 1.25, { 1, 1, { 255, 0, 0 }, .km = .5 } },
+  { 2, 1.25, -1, 1.25, { 1, 1, { 170, 0, 255 } } },
+  { 1, .5, .5, .5, { 1, 1, { 0, 85, 255 } } },
 };
 
-static const Material floor_material = { .5, .0625, 1, { 128, 128, 160 }, .km = .5 };
+static const Material floors[] = {
+  { 1, .4, { 64, 64, 80 }, .km = .5 },
+  { 1, .4, { 80, 80, 100 }, .km = .5 },
+};
 
-static float cam_x = 4;
-static float cam_y = 10;
-static float cam_z = 15;
 static float cam_tx = .5;
 static float cam_ty = 1.5;
-static float cam_tz = 0;
+static float cam_tz = -1;
+static float cam_dist = 25;
+static float cam_ah = -20;
+static float cam_av = 20;
 static float cam_width = 10;
 static float cam_depth = 20;
 
@@ -117,6 +129,31 @@ static void generate_ray_orthographic(int u, int v, Ray *out)
   out->dx = cam_dx;
   out->dy = cam_dy;
   out->dz = cam_dz;
+}
+
+static void update_camera(void)
+{
+  float ah = cam_ah * PI / 180.0f;
+  float av = cam_av * PI / 180.0f;
+  float cos_ah = cos(ah);
+  float sin_ah = sin(ah);
+  float cos_av = cos(av);
+  float sin_av = sin(av);
+
+  cam_dx = sin_ah * cos_av;
+  cam_dy = -sin_av;
+  cam_dz = -cos_ah * cos_av;
+
+  cam_x = cam_tx - cam_dist * cam_dx;
+  cam_y = cam_ty - cam_dist * cam_dy;
+  cam_z = cam_tz - cam_dist * cam_dz;
+
+  cam_ux = cos_ah;
+  cam_uz = sin_ah;
+
+  cam_vx = cam_uy * cam_dz - cam_uz * cam_dy;
+  cam_vy = cam_uz * cam_dx - cam_ux * cam_dz;
+  cam_vz = cam_ux * cam_dy - cam_uy * cam_dx;
 }
 
 // This function just performs the intersection and returns true if the ray
@@ -213,15 +250,24 @@ static void raycast(float x, float y, float z, float dx, float dy, float dz, uns
     }
   }
 
+  // intersect with floor
+
   float floor_t;
 
   if (y > 0.0f && dy < 0.0f && (floor_t = -y / dy) < closest_t) {
-    closest = &floor_material;
+    float ix = x + floor_t * dx;
+    float iz = z + floor_t * dz;
+    float ix2 = ix * 0.5f;
+    float iz2 = iz * 0.5f;
+    float ox = ix2 - floorf(ix2);
+    float oz = iz2 - floorf(iz2);
+
+    closest = &floors[(ox < 0.5f) == (oz < 0.5f)];
     closest_t = floor_t;
     nx = 0;
     ny = 1;
     nz = 0;
-    mat = &floor_material;
+    mat = closest;
   }
 
   // no intersection, use background color (black)
@@ -231,6 +277,13 @@ static void raycast(float x, float y, float z, float dx, float dy, float dz, uns
   }
 
   // calculate shading
+
+  if (no_shade) {
+    out[0] = mat->color.r;
+    out[1] = mat->color.g;
+    out[2] = mat->color.b;
+    return;
+  }
 
   float ld = AMBIENT_LIGHT;
   float ls = 0.0f;
@@ -261,14 +314,14 @@ static void raycast(float x, float y, float z, float dx, float dy, float dz, uns
     float nl = nx * lx + ny * ly + nz * lz;
 
     if (nl > 0)
-      ld += mat->kd * light->intensity * nl;
+      ld += mat->kd * light->intensity * nl / ll;
 
     // r = 2(n * l)n - l
     // specular = ks * max(0, -d * r) ^ se
 
     // We cannot use the Blinn-Phong approximation because neither the light
     // vector nor the camera vector are constant, due to the use of a point
-    // light and (possibly) a perspective camera.
+    // light and a perspective camera, respectively.
 
     float rx = 2.0f * nl * nx - lx;
     float ry = 2.0f * nl * ny - ly;
@@ -281,7 +334,7 @@ static void raycast(float x, float y, float z, float dx, float dy, float dz, uns
       dr *= dr;
       dr *= dr;
       dr *= dr;
-      ls += mat->ks * light->intensity * dr;
+      ls += mat->ks * light->intensity * dr / ll;
     }
   }
 
@@ -311,6 +364,25 @@ static void raycast(float x, float y, float z, float dx, float dy, float dz, uns
   out[0] = r < 255.0f ? r : 255;
   out[1] = g < 255.0f ? g : 255;
   out[2] = b < 255.0f ? b : 255;
+}
+
+static void render(unsigned char *image)
+{
+  unsigned char *pixel = image;
+  Ray ray;
+
+  for (int v = 0; v < scr_height; v++) {
+    for (int u = 0; u < scr_width; u++) {
+      if (orthographic)
+        generate_ray_orthographic(u, v, &ray);
+      else
+        generate_ray_perspective(u, v, &ray);
+
+      raycast(ray.x, ray.y, ray.z, ray.dx, ray.dy, ray.dz, pixel, init_limit);
+
+      pixel += 3;
+    }
+  }
 }
 
 //--------------------------------------
@@ -424,7 +496,8 @@ int detect_format(const char *filename)
 static const char *const help =
   "Usage: rt [options] [file]\n"
   "Options:\n"
-  "  -ortho       use orthographic camera\n"
+  "  -orth        use orthographic camera\n"
+  "  -noshade     disable shaders\n"
   "  -norecurse   disable mirror effects\n"
   "  -bmp, -png   select output format\n"
   "  -help        show this help message\n"
@@ -434,8 +507,6 @@ int main(int argc, char **argv)
 {
   // parse command line arguments
 
-  int orthographic = 0;
-  int limit = 2;
   int format = FORMAT_AUTO;
   const char *filename = "test.png";
 
@@ -444,10 +515,14 @@ int main(int argc, char **argv)
     if (!strcmp(arg, "-h") || !strcmp(arg, "-help") || !strcmp(arg, "--help")) {
       fputs(help, stdout);
       return 0;
-    } else if (!strcmp(arg, "-ortho")) {
+    } else if (!strcmp(arg, "-orth")) {
       orthographic = 1;
+    } else if (!strcmp(arg, "-noshade")) {
+      no_shade = 1;
     } else if (!strcmp(arg, "-norecurse")) {
-      limit = 0;
+      init_limit = 0;
+    } else if (!strcmp(arg, "-animate")) {
+      animate = 1;
     } else if (!strcmp(arg, "-bmp")) {
       format = FORMAT_BMP;
     } else if (!strcmp(arg, "-png")) {
@@ -463,29 +538,6 @@ int main(int argc, char **argv)
   if (format == FORMAT_AUTO)
     format = detect_format(filename);
 
-  // initialize camera
-
-  cam_dx = cam_tx - cam_x;
-  cam_dy = cam_ty - cam_y;
-  cam_dz = cam_tz - cam_z;
-
-  float cam_dlen = sqrt(cam_dx * cam_dx + cam_dy * cam_dy + cam_dz * cam_dz);
-
-  cam_dx /= cam_dlen;
-  cam_dy /= cam_dlen;
-  cam_dz /= cam_dlen;
-
-  float cam_ulen = sqrt(cam_dx * cam_dx + cam_dz * cam_dz);
-
-  cam_ux = -cam_dz / cam_ulen;
-  cam_uz = cam_dx / cam_ulen;
-
-  cam_vx = cam_uy * cam_dz - cam_uz * cam_dy;
-  cam_vy = cam_uz * cam_dx - cam_ux * cam_dz;
-  cam_vz = cam_ux * cam_dy - cam_uy * cam_dx;
-
-  // render image
-
   unsigned char *image = malloc(3 * scr_width * scr_height);
 
   if (!image) {
@@ -493,21 +545,21 @@ int main(int argc, char **argv)
     return 1;
   }
 
-  unsigned char *current_pixel = image;
-  Ray ray;
-
-  for (int v = 0; v < scr_height; v++) {
-    for (int u = 0; u < scr_width; u++) {
-      if (orthographic)
-        generate_ray_orthographic(u, v, &ray);
-      else
-        generate_ray_perspective(u, v, &ray);
-
-      raycast(ray.x, ray.y, ray.z, ray.dx, ray.dy, ray.dz, current_pixel, limit);
-
-      current_pixel += 3;
+  if (animate) {
+    for (int i = 0; i < NUM_FRAMES; ++i) {
+      float osc = cos(2.0f * PI * i / NUM_FRAMES);
+      cam_ah = 360.0f * i / NUM_FRAMES;
+      cam_av = 15.0f + 10.0f * osc;
+      update_camera();
+      render(image);
+      fwrite(image, 3 * scr_width * scr_height, 1, stdout);
     }
+    return 0;
   }
+
+  update_camera();
+
+  render(image);
 
   // export image
 
