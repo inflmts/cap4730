@@ -31,7 +31,7 @@ figure {
 }
 
 figure img {
-  margin: 0 auto;
+  margin: 0 auto 0.25rem auto;
 }
 
 img {
@@ -89,14 +89,26 @@ code {
 <p>
 The raytracer program <code>rt</code> outputs images as
 <a href="https://en.wikipedia.org/wiki/BMP_file_format">BMP files</a>.
-The format is simple enough to write that no external libraries are needed.
-<code>rt</code> originally supported PNG exports as well,
-which allowed for substantially smaller file sizes.
-However, this was dropped because the author was not sure
-whether the TAs were capable of installing
+The format is simple enough to write that
+<strong>no external libraries are needed.</strong>
+<code>rt</code> originally supported PNG exports,
+which resulted in substantially smaller files; however, this required
 <a href="https://www.libpng.org/pub/png/libpng.html">libpng</a>
 and
 <a href="https://zlib.net">zlib</a>.
+</p>
+
+<p>
+Running the program is as simple as:
+</p>
+
+<pre>
+make
+./rt
+</pre>
+
+<p>
+The default output file is <code>test.bmp</code>.
 </p>
 
 <h2>Scene</h2>
@@ -121,7 +133,7 @@ representing spheres in the scene.
 Each sphere has a center defined by coordinates
 <code>x</code>, <code>y</code>, and <code>z</code>,
 a radius <code>r</code>,
-and a material <code>mat</code>.
+and a color <code>color</code>.
 </p>
 
 <p>
@@ -132,24 +144,12 @@ in the scene consists entirely of quadrilateral faces.
 Each quad has vertices (<code>x1</code>, <code>y1</code>, ...),
 edge vectors (<code>ex1</code>, <code>ey1</code>, ...),
 a normal vector (<code>nx</code>, <code>ny</code>, <code>nz</code>),
-and a material <code>mat</code>.
+and a color <code>color</code>.
 The <code>QUAD()</code> macro is used to automatically calculate the edge vectors.
 </p>
 
 <p>
-The <code>floors</code> array contains the two materials used for the checkerboard floor.
-</p>
-
-<p>
-Materials are implemented as <code>Material</code> structures.
-<code>color</code> is the object color, broken into red, green, and blue
-components ranging from 0&ndash;255.
-<code>ks</code> is the specular coefficient;
-higher values create brighter highlights.
-<code>km</code> is the mirror coefficient;
-higher values result in a stronger reflection,
-with 1 being a true mirror.
-This requires recursive raytracing, which has a performance impact.
+The <code>floors</code> array contains the two colors of the checkerboard floor.
 </p>
 
 <h2>Camera</h2>
@@ -265,11 +265,11 @@ and originate from a viewing plane that contains the camera position.
 <div class="gallery">
   <figure>
     <img src="basic.bmp" width="256" height="256">
-    <figcaption>Perspective</figcaption>
+    <figcaption>Perspective Camera</figcaption>
   </figure>
   <figure>
     <img src="basic-orth.bmp" width="256" height="256">
-    <figcaption>Orthographic</figcaption>
+    <figcaption>Orthographic Camera</figcaption>
   </figure>
 </div>
 
@@ -390,7 +390,7 @@ t = -py / dy
 <p>
 We can now determine the coordinates of the intersection point
 using the ray equation <code>p + dt</code>.
-After the intersection is performed, one of two materials is selected
+After the intersection is performed, one of two colors is selected
 based on the x and z coordinates of the intersection,
 wrapped to a 2x2 grid and scaled down by half to enable the use of
 <code>floor()</code>. This produces the checkerboard effect:
@@ -406,6 +406,23 @@ x &lt; 0.5      x &ge; 0.5
 z &ge; 0.5      z &ge; 0.5
 </pre>
 
+<h3>Background</h3>
+
+<p>
+If there is no intersection, the background color is returned.
+The horizon is brightened slightly according to this formula:
+</p>
+
+<pre>
+brightness = (1 - dy)^16
+</pre>
+
+<p>
+where <code>dy</code> is the y-component of the camera direction.
+Like the Phong exponent, raising to the 16th power is implemented
+by squaring four times.
+</p>
+
 <h2>Shading</h2>
 
 <p>
@@ -416,9 +433,8 @@ The resulting color components are then clamped to a maximum of 255.
 <h3>Ambient Light</h3>
 
 <p>
-The ambient coefficient is constant for all materials and defined by
-the global variable <code>ambient_light</code>, which is is multiplied with the
-object color to produce the ambient color.
+The ambient coefficient is fixed at 0.25 for all objects
+and is multiplied with the object color.
 </p>
 
 <h3>Diffuse Light</h3>
@@ -426,7 +442,7 @@ object color to produce the ambient color.
 <p>
 Since we are modeling point lights, diffuse light
 diminishes with distance according to the inverse-square law.
-The formula for diffuse factor is:
+The formula for the diffuse factor is:
 </p>
 
 <pre>
@@ -439,9 +455,17 @@ where <code>kd</code> is the diffuse coefficient (always 1),
 <code>n</code> is the surface normal vector,
 <code>l</code> is the light vector,
 and <code>l * l</code> is the squared distance to the light source.
-<code>ld</code> is then multiplied with the object color
-to produce the diffuse color.
+If the dot product <code>n * l</code> is negative or zero,
+diffuse and specular shading is skipped.
+<code>ld</code> is then multiplied with the object color.
 </p>
+
+<div class="gallery">
+  <figure>
+    <img src="matte.bmp" width="256" height="256">
+    <figcaption>Rubber Balls</figcaption>
+  </figure>
+</div>
 
 <h3>Specular Light</h3>
 
@@ -455,19 +479,24 @@ ls = ks * max(0, -d * r) ^ exponent / (l * l)
 </pre>
 
 <p>
-where <code>ks</code> is the specular coefficient of the material,
+where <code>ks</code> is the specular coefficient (always 1),
 <code>intensity</code> is the base intensity of the light,
 <code>d</code> is the vector from the intersection point to the camera,
 <code>r</code> is the reflected light vector,
 <code>exponent</code> is the Phong specular exponent,
 and <code>l * l</code> is the squared distance to the light source.
-The Phong exponent is fixed at 16 for all materials
-and is implemented by squaring the dot product four times.
+If the dot product <code>-d * r</code> is negative or zero,
+specular shading is skipped.
+The Phong exponent is fixed at 32 for all materials
+and is implemented by squaring the dot product five times.
 Note that we cannot use the Blinn-Phong approximation because neither the light
 vector nor the camera vector are constant, due to the use of a point
 light and a perspective camera, respectively.
 <code>d</code> is negated because we want the vector from the intersection
 point to the camera, not the other way around.
+</p>
+
+<p>
 The reflected vector is:
 </p>
 
@@ -493,12 +522,15 @@ since all lights are white.
 <h2>Shadows</h2>
 
 <p>
-For each source light, a ray is cast from the intersection point to the light.
-If the ray intersects any object before it reaches the light,
-that light is ignored for shading.
+When shadows are enabled (default without <code>-noshadows</code>),
+objects will cast shadows.
+For each light source, a ray is cast to the intersection point,
+and if the ray intersects any object, the light is ignored for shading.
 A separate function <code>intersect_scene()</code> is used that only performs
 intersection, returning early if the ray intersects with <strong>anything</strong>
 instead of continuing to search for the closest intersection point.
+<code>intersect_scene()</code> does not consider the floor because it cannot
+produce shadows.
 </p>
 
 <div class="gallery">
@@ -509,12 +541,10 @@ instead of continuing to search for the closest intersection point.
 <h2>Reflection</h2>
 
 <p>
-For materials with a nonzero <code>km</code>,
-raytracing will continue recursively in the reflection direction.
-The reflection vector <code>r</code> is calculated similarly to specular
-light, but using the camera vector instead of the light vector.
-Note that <code>d</code> is negated so that the source vector
-points towards the camera:
+When reflection is enabled (default without <code>-norecurse</code>),
+objects will behave like mirrors;
+Raytracing will continue recursively in the reflected direction of the camera.
+The reflected vector <code>r</code> is:
 </p>
 
 <pre>
@@ -523,8 +553,11 @@ r = 2(n * -d)n - (-d)
 </pre>
 
 <p>
-The color returned by <code>raycast()</code> is multiplied by
-<code>km</code> and added to the final pixel color.
+Note that <code>d</code> is negated so that the source vector
+points towards the camera.
+<code>r</code> is then passed to <code>raycast()</code>,
+and the returned color is multiplied by the reflection coefficient
+<code>km</code> (always 0.4) and added to the final pixel color.
 To prevent runaway recursion, the number of recursive
 <code>raycast()</code> calls is limited to 2.
 </p>
@@ -539,11 +572,16 @@ To prevent runaway recursion, the number of recursive
 
 <p>
 The <code>-animate</code> flag is used to render the animation.
-The frames are written to stdout as raw RGB24 pixels with no header information.
-The animation can be exported to MP4 using
-<a href="https://ffmpeg.org">FFmpeg</a>
-and providing explicit parameters to the <code>rawvideo</code> demuxer.
-</p>
+Some of the options may be helpful in speeding up the process.
+Make sure to specify an appropriate filename (eg. <code>test.mp4</code>).
+The raw RGB24 pixels are fed to
+<a href="https://ffmpeg.org">ffmpeg</a>
+running in a separate <code>popen()</code>-ed process,
+which reads the data using the <code>rawvideo</code> demuxer
+and converts the video to MP4
+or whatever format the output file extension implies.
+Specifying <code>-high</code> doubles the resolution to 512x512
+and increases the framerate from 5 to 30 FPS.
 
 <p>
 The animation is very similar to the static exports;

@@ -3,9 +3,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifndef _WIN32
-#include <sys/wait.h>
+#ifdef _WIN32
+#include <io.h>
+#define POPEN_MODE "wb"
+#else
 #include <unistd.h>
+#define POPEN_MODE "w"
 #endif
 
 #define PI 3.14159265358979323846
@@ -20,25 +23,21 @@ typedef struct {
 } Light;
 
 typedef struct {
-  Color color;
-  float ks, km;
-} Material;
-
-typedef struct {
   float x, y, z, r;
-  Material mat;
+  Color color;
 } Sphere;
 
 typedef struct {
   float x1, y1, z1, x2, y2, z2, x3, y3, z3, x4, y4, z4;
   float ex1, ey1, ez1, ex2, ey2, ez2, ex3, ey3, ez3, ex4, ey4, ez4;
   float nx, ny, nz;
-  Material mat;
+  Color color;
 } Quad;
 
 static int orthographic = 0;
-static int no_shade = 0;
+static int matte = 0;
 static int no_shadows = 0;
+static int basic = 0;
 static int recurse_limit = 2;
 static int animate = 0;
 
@@ -58,20 +57,19 @@ static float cam_scale;
 #define BG_COLOR { 0, 0, 0 }
 #define SKY_BLUE { 135, 206, 235 }
 
-#define LOGO_MATERIAL { { 255, 255, 255 }, 2, .2 }
+#define LOGO_MATERIAL { 255, 255, 255 }
 
 static Light lights[] = {
   { -3, 3, 6, 30 },
   { -2, 7, -2, 40 },
-  //{ 0, .25, .25, 10 },
 };
 
 static Sphere spheres[] = {
-  { -2, .75, .25, .75, { { 0, 170, 0 }, 1, .2 } },
-  { -2.75, 1, -1.75, 1, { { 255, 170, 0 }, 1, .2 } },
-  { -1.75, 3, -3, 1.25, { { 255, 0, 0 }, 1, .2 } },
-  { 2, 1.25, -3, 1.25, { { 170, 0, 255 }, .5, .2 } },
-  { 1.5, .5, -1.25, .5, { { 0, 85, 255 }, 1, .2 } },
+  { -2, .75, .25, .75, { 0, 170, 0 } },
+  { -2.75, 1, -1.75, 1, { 255, 170, 0 } },
+  { -1.75, 3, -3, 1.25, { 255, 0, 0 } },
+  { 2, 1.25, -3, 1.25, { 170, 0, 255 } },
+  { 1.5, .5, -1.25, .5, { 0, 85, 255 } },
 };
 
 #define QUAD(x1, y1, z1, x2, y2, z2, x3, y3, z3, x4, y4, z4, nx, ny, nz, mat) \
@@ -108,9 +106,9 @@ static Quad quads[] = {
        -.371891, .928477, -1, 0, .371891, -.928477, 1, 0),
 };
 
-static Material floors[] = {
-  { { 64, 64, 80 }, 1, .4 },
-  { { 96, 96, 120 }, 1, .4 },
+static Color floors[] = {
+  { 64, 64, 80 },
+  { 96, 96, 120 },
 };
 
 static float cam_tx = 0;
@@ -125,8 +123,8 @@ static float cam_depth = 15;
 static int scr_width = 256;
 static int scr_height = 256;
 
-static int num_frames = 50;
-static int fps = 10;
+static int num_frames = 25;
+static int fps = 5;
 
 static void update_camera(void)
 {
@@ -224,7 +222,7 @@ static Color raycast(float x, float y, float z, float dx, float dy, float dz, in
   const void *closest = NULL;
   float closest_t = HUGE_VALF;
   float ix, iy, iz, nx, ny, nz;
-  const Material *mat = NULL;
+  Color color;
 
   for (int i = 0; i < NUM_SPHERES; ++i) {
     const Sphere *sphere = &spheres[i];
@@ -252,7 +250,7 @@ static Color raycast(float x, float y, float z, float dx, float dy, float dz, in
     nx = (ix - sphere->x) / sphere->r;
     ny = (iy - sphere->y) / sphere->r;
     nz = (iz - sphere->z) / sphere->r;
-    mat = &sphere->mat;
+    color = sphere->color;
   }
 
   for (int i = 0; i < NUM_QUADS; ++i) {
@@ -290,7 +288,7 @@ static Color raycast(float x, float y, float z, float dx, float dy, float dz, in
     nx = quad->nx;
     ny = quad->ny;
     nz = quad->nz;
-    mat = &quad->mat;
+    color = quad->color;
   }
 
   float floor_t;
@@ -310,14 +308,20 @@ static Color raycast(float x, float y, float z, float dx, float dy, float dz, in
     nx = 0;
     ny = 1;
     nz = 0;
-    mat = closest;
+    color = *(Color *)closest;
   }
 
-  if (!closest)
-    return (Color)BG_COLOR;
+  if (!closest) {
+    float bg = 1 - dy;
+    bg *= bg;
+    bg *= bg;
+    bg *= bg;
+    bg *= bg;
+    return (Color){ bg * 100, bg * 80, bg * 120 };
+  }
 
-  if (no_shade)
-    return mat->color;
+  if (basic)
+    return color;
 
   float ld = 0.25f;
   float ls = 0.0f;
@@ -348,6 +352,9 @@ static Color raycast(float x, float y, float z, float dx, float dy, float dz, in
     else
       ld += nl;
 
+    if (matte)
+      continue;
+
     float rx = 2.0f * nl * nx - lx;
     float ry = 2.0f * nl * ny - ly;
     float rz = 2.0f * nl * nz - lz;
@@ -366,9 +373,9 @@ static Color raycast(float x, float y, float z, float dx, float dy, float dz, in
   }
 
   float s = ls * 255;
-  float r = ld * mat->color.r + s;
-  float g = ld * mat->color.g + s;
-  float b = ld * mat->color.b + s;
+  float r = ld * color.r + s;
+  float g = ld * color.g + s;
+  float b = ld * color.b + s;
 
   if (limit) {
     float nd = nx * dx + ny * dy + nz * dz;
@@ -433,18 +440,6 @@ static void render_frame(int i, unsigned char *image)
   float osc = cos(2.0f * PI * i / num_frames);
   cam_ah = -360.0f * i / num_frames;
   cam_av = 10.0f - 10.0f * osc;
-
-//osc = cos(PI * i / num_frames);
-//osc *= osc;
-//osc *= osc;
-//osc *= osc;
-//osc *= osc;
-//osc *= osc;
-//osc *= osc;
-//osc *= osc;
-//osc *= osc;
-//lights[2].intensity = 2.0f + 98.0f * osc;
-
   update_camera();
   render(image);
 }
@@ -519,8 +514,10 @@ static const char *const help =
   "Usage: rt [options] [file]\n"
   "Options:\n"
   "  -orth        use orthographic camera\n"
-  "  -noshade     disable shaders\n"
+  "  -matte       disable specular highlights\n"
+  "  -noshadows   disable shadows\n"
   "  -norecurse   disable mirror effects\n"
+  "  -basic       disable all effects\n"
   "  -help        show this help message\n"
 ;
 
@@ -541,18 +538,21 @@ int main(int argc, char **argv)
       cam_av = 0.0f;
     } else if (!strcmp(arg, "-orth")) {
       orthographic = 1;
-    } else if (!strcmp(arg, "-noshade")) {
-      no_shade = 1;
+    } else if (!strcmp(arg, "-matte")) {
+      matte = 1;
     } else if (!strcmp(arg, "-noshadows")) {
       no_shadows = 1;
     } else if (!strcmp(arg, "-norecurse")) {
       recurse_limit = 0;
+    } else if (!strcmp(arg, "-basic")) {
+      basic = 1;
     } else if (!strcmp(arg, "-animate")) {
       animate = 1;
     } else if (!strcmp(arg, "-high")) {
       scr_width = 512;
       scr_height = 512;
-      num_frames = 25;
+      num_frames = 150;
+      fps = 30;
     } else if (*arg != '-') {
       filename = arg;
     } else {
@@ -568,73 +568,49 @@ int main(int argc, char **argv)
     return 1;
   }
 
-#ifndef _WIN32
   if (animate) {
-    int pipefd[2];
+    char command[1024];
 
-    if (pipe(pipefd)) {
-      perror("pipe");
+    snprintf(command, sizeof(command),
+      "ffmpeg -y -loglevel warning -f rawvideo -pixel_format rgb24 "
+      "-video_size %dx%d -framerate %d -i - \"%s\"",
+      scr_width, scr_height, fps, filename);
+
+    FILE *ffmpeg = popen(command, POPEN_MODE);
+
+    if (!ffmpeg) {
+      perror("popen");
       return 1;
     }
-
-    pid_t pid = fork();
-
-    if (pid == -1) {
-      perror("fork");
-      return 1;
-    }
-
-    char video_size[32];
-    snprintf(video_size, sizeof(video_size), "%dx%d", scr_width, scr_height);
-
-    char framerate[16];
-    snprintf(framerate, sizeof(framerate), "%d", fps);
-
-    if (pid == 0) {
-      close(pipefd[1]);
-
-      if (dup2(pipefd[0], 0) == -1) {
-        perror("dup2");
-        _exit(1);
-      }
-
-      close(pipefd[0]);
-
-      execlp("ffmpeg", "ffmpeg", "-y", "-loglevel", "warning",
-             "-f", "rawvideo", "-pixel_format", "rgb24",
-             "-video_size", video_size, "-framerate", framerate,
-             "-i", "-", filename, (char *)NULL);
-
-      perror("execlp");
-      _exit(127);
-    }
-
-    close(pipefd[0]);
 
     int is_tty = isatty(2);
 
     for (int i = 0; i < num_frames; ++i) {
       render_frame(i, image);
-      if (write(pipefd[1], image, 3 * scr_width * scr_height) < 3 * scr_width * scr_height) {
-        perror("write");
-        return 1;
-      }
+      fwrite(image, 3 * scr_width * scr_height, 1, ffmpeg);
       if (is_tty)
         fprintf(stderr, "\rRendering [%d/%d]...", i + 1, num_frames);
+    }
+
+    int ret = pclose(ffmpeg);
+
+    if (ret == -1) {
+      perror("pclose");
+      return 1;
+    }
+
+    if (ret) {
+      fprintf(stderr, "\nffmpeg failed.\n");
+      return 1;
     }
 
     if (is_tty)
       fprintf(stderr, " done.\n");
 
-    close(pipefd[1]);
-
     free(image);
-
-    wait(NULL);
 
     return 0;
   }
-#endif
 
   update_camera();
 

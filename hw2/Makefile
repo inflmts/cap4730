@@ -6,6 +6,7 @@ rt: main.c
 images: \
 	basic.bmp \
 	basic-orth.bmp \
+	matte.bmp \
 	shading.bmp shading-left.bmp \
 	shadows.bmp shadows-left.bmp \
 	final.bmp final-left.bmp final-below.bmp
@@ -18,6 +19,9 @@ basic.bmp: rt
 
 basic-orth.bmp: rt
 	./rt -noshade -orth $@
+
+matte.bmp: rt
+	./rt -noshadows -norecurse -matte $@
 
 shading.bmp: rt
 	./rt -noshadows -norecurse $@
@@ -46,9 +50,7 @@ anim.mp4: rt
 	./rt -animate $@
 
 anim-high.mp4: rt
-	./rt -animate -high | ffmpeg -y -loglevel warning -f rawvideo \
-		-pixel_format rgb24 -video_size 512x512 -framerate 5 \
-		-i - $@
+	./rt -animate -high $@
 
 # Miscellaneous
 
