@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>CAP4730 &ndash; Assignment 2</title>
+<style>
+* {
+  margin: 0;
+}
+
+body {
+  margin: 1in;
+  max-width: 6.5in;
+  line-height: 1.5;
+  font-family: sans-serif;
+}
+
+@media print {
+  body { margin: 0; }
+  @page { margin: 1in; }
+}
+
+h1, h2, h3 {
+  margin-top: 1em;
+  break-after: avoid;
+}
+
+figure {
+  color: #444;
+  text-align: center;
+}
+
+figure img {
+  margin: 0 auto;
+}
+
+img {
+  display: block;
+}
+
+p {
+  margin: 1em 0;
+}
+
+pre {
+  background-color: #eee;
+  padding: 1rem;
+  break-inside: avoid;
+}
+
+.gallery {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1rem;
+  margin: 2rem 0;
+}
+
+a {
+  font-weight: bold;
+  color: #f05;
+}
+
+a:hover {
+  background-color: #f05;
+  color: white;
+  text-decoration: none;
+}
+
+code {
+  background-color: #eee;
+  padding: 0.125rem 0.25rem;
+}
+</style>
+</head>
+<body>
+<main>
+
+<h1>CAP4730 &ndash; Assignment 2</h1>
+
+<p>
+<strong>Author:</strong> Daniel Li
+<br>
+<strong>Due:</strong> Mon Feb 16, 2026
+</p>
+
+<h2>Introduction</h2>
+
+<p>
+The raytracer program <code>rt</code> outputs images as
+<a href="https://en.wikipedia.org/wiki/BMP_file_format">BMP files</a>.
+The format is simple enough to write that no external libraries are needed.
+<code>rt</code> originally supported PNG exports as well,
+which allowed for substantially smaller file sizes.
+However, this was dropped because the author was not sure
+whether the TAs were capable of installing
+<a href="https://www.libpng.org/pub/png/libpng.html">libpng</a>
+and
+<a href="https://zlib.net">zlib</a>.
+</p>
+
+<h2>Scene</h2>
+
+<p>
+The scene consists of lights, spheres, and an infinite floor.
+</p>
+
+<p>
+The <code>lights</code> array contains a list of <code>Light</code> structures
+that define <strong>point lights</strong> within the scene.
+All lights are assumed to be white.
+Each light has a position defined by coordinates
+<code>x</code>, <code>y</code>, and <code>z</code>
+and an intensity <code>intensity</code>.
+The intensity diminishes with distance following the inverse-square law.
+</p>
+
+<p>
+The <code>spheres</code> array contains a list of <code>Sphere</code> structures
+representing spheres in the scene.
+Each sphere has a center defined by coordinates
+<code>x</code>, <code>y</code>, and <code>z</code>,
+a radius <code>r</code>,
+and a material <code>mat</code>.
+</p>
+
+<p>
+The <code>quads</code> array contains a list of <code>Quad</code> structures
+representing convex planar quadrilaterals in the scene.
+Quads are used instead of triangles because the only polygonal object
+in the scene consists entirely of quadrilateral faces.
+Each quad has vertices (<code>x1</code>, <code>y1</code>, ...),
+edge vectors (<code>ex1</code>, <code>ey1</code>, ...),
+a normal vector (<code>nx</code>, <code>ny</code>, <code>nz</code>),
+and a material <code>mat</code>.
+The <code>QUAD()</code> macro is used to automatically calculate the edge vectors.
+</p>
+
+<p>
+The <code>floors</code> array contains the two materials used for the checkerboard floor.
+</p>
+
+<p>
+Materials are implemented as <code>Material</code> structures.
+<code>color</code> is the object color, broken into red, green, and blue
+components ranging from 0&ndash;255.
+<code>ks</code> is the specular coefficient;
+higher values create brighter highlights.
+<code>km</code> is the mirror coefficient;
+higher values result in a stronger reflection,
+with 1 being a true mirror.
+This requires recursive raytracing, which has a performance impact.
+</p>
+
+<h2>Camera</h2>
+
+<p>
+The camera position and orientation are defined in spherical coordinates.
+<code>cam_tx</code>, <code>cam_ty</code>, and <code>cam_tz</code>
+specify the target point of the camera; the camera always faces towards
+these coordinates.
+<code>cam_dist</code> specifies the distance from the target point.
+<code>cam_ah</code> is the horizontal (azimuth) angle above the horizon.
+<code>cam_av</code> is the vertical (altitude) angle clockwise from
+the positive z-axis. Both angles are in <strong>degrees</strong>.
+<code>cam_width</code> specifies the width of the viewing plane in world units.
+<code>cam_depth</code> specifies the depth for perspective cameras.
+Finally, <code>scr_width</code> and <code>scr_height</code>
+specify the width and height of the generated image.
+</p>
+
+<p>
+Additional camera variables are calculated from the above parameters
+in the <code>update_camera()</code> function:
+</p>
+
+<p>
+<code>cam_x</code>, <code>cam_y</code>, and <code>cam_z</code>
+represent the location of the camera in world coordinates.
+They are calculated using the standard spherical-to-cartesian conversion:
+</p>
+
+<pre>
+x = tx + dist * cos(av) * -sin(ah)
+y = ty + dist * sin(av)
+z = tz + dist * cos(av) * cos(ah)
+</pre>
+
+<p>
+<code>cam_dx</code>, <code>cam_dy</code>, and <code>cam_dz</code>
+represent the normalized camera direction vector.
+They are calculated as follows:
+</p>
+
+<pre>
+dx = -cos(av) * -sin(ah)
+dy = -sin(av)
+dz = -cos(av) * cos(ah)
+</pre>
+
+<p>
+<code>cam_ux</code>, <code>cam_uy</code>, and <code>cam_uz</code>
+represent the normalized camera u (right) vector.
+They are calculated as follows:
+</p>
+
+<pre>
+ux = cos(ah)
+uy = 0
+uz = sin(ah)
+</pre>
+
+<p>
+<code>cam_vx</code>, <code>cam_vy</code>, and <code>cam_vz</code>
+represent the normalized camera v (up) vector.
+They are calculated as follows:
+</p>
+
+<pre>
+vx = -sin(av) * -sin(ah)
+vy = cos(av)
+vz = -sin(av) * cos(ah)
+</pre>
+
+<p>
+Rays are generated by converting the pixel coordinates to u-v coordinates on
+the viewing plane. These coordinates are in world units, and the origin is
+defined as the center of the viewing plane.
+Given pixel coordinates <code>i, j</code>:
+</p>
+
+<pre>
+u =  ((i + 0.5) - scr_width  / 2) * cam_scale;
+v = -((j + 0.5) - scr_height / 2) * cam_scale;
+</pre>
+
+<p>
+Note that <code>v</code> is negated because pixel coordinates increase
+downwards whereas <code>v</code> increases upwards.
+0.5 is added to each pixel so that the grid stays symmetric around the origin
+of the viewing plane.
+</p>
+
+<h3>Perspective Camera</h3>
+
+<p>
+The ray generator for perspective cameras is implemented in
+<code>generate_ray_perspective()</code>.
+In a perspective camera, all rays start from the camera position
+and intersect the viewing plane at the pixel location.
+The ray direction is calculated by
+first determining the vector to the viewing plane,
+then normalizing that vector.
+</p>
+
+<h3>Orthographic Camera</h3>
+
+<p>
+The ray generator for perspective cameras is implemented in
+<code>generate_ray_orthographic()</code>.
+In an orthographic/parallel camera, all rays have the same direction
+and originate from a viewing plane that contains the camera position.
+</p>
+
+<div class="gallery">
+  <figure>
+    <img src="basic.bmp" width="256" height="256">
+    <figcaption>Perspective</figcaption>
+  </figure>
+  <figure>
+    <img src="basic-orth.bmp" width="256" height="256">
+    <figcaption>Orthographic</figcaption>
+  </figure>
+</div>
+
+<h2>Raycasting</h2>
+
+<p>
+Ray-object intersection is performed by both
+<code>raycast()</code> and <code>intersect_scene()</code>.
+<code>raycast()</code> is used to determine the color of each pixel,
+and thus also does shading and recursive raytracing.
+<code>intersect_scene()</code> (described later) is used for shadows.
+</p>
+
+<h3>Spheres</h3>
+
+<p>
+We translate the coordinate system so that the sphere is centered at the origin.
+Let <code>p</code> be the origin of the ray,
+<code>d</code> be the direction of the ray,
+and <code>r</code> be the radius of the sphere.
+</p>
+
+<p>
+Substituting the ray into the sphere equation yields:
+</p>
+
+<pre>
+(p + d * t)^2 - r^2 = 0
+</pre>
+
+<p>
+(In this report, multiplication of a vector by another vector implies the dot product.)
+</p>
+
+<p>
+Solving for <code>t</code>:
+</p>
+
+<pre>
+    -p * d &plusmn; sqrt((p * d)^2 - (d * d)(p * p - r^2))
+t = -----------------------------------------------
+                      d * d
+</pre>
+
+<p>
+Since <code>d</code> is a unit vector, <code>d * d = 1</code>.
+Furthermore, a ray that starts from within the sphere is defined to not
+intersect with the sphere, such that the sphere will become invisible
+when the camera is placed inside it.
+So we only need to consider the lesser <code>t</code>.
+Thus the final equation for <code>t</code> becomes:
+</p>
+
+<pre>
+t = -p * d - sqrt((p * d)^2 - p * p + r^2)
+</pre>
+
+<p>
+If the argument to <code>sqrt()</code> is negative,
+or <code>t</code> is negative, there is no intersection.
+Otherwise, the ray equation can be used to compute the intersection point.
+</p>
+
+<h3>Quads</h3>
+
+<p>
+To determine whether a ray <code>p + dt</code> intersects a triangle, quad,
+or any convex polygon, we check to see if the ray is on
+the right side of each edge.
+We take an arbitrary vertex <code>v</code> and the edge <code>e</code>
+connecting it to the next counterclockwise vertex.
+Here is the formula:
+</p>
+
+<pre>
+(d &cross; e) * (v - p) &gt; 0
+</pre>
+
+<p>
+Next we check to make sure the intersection point is on the positive side
+of the ray. Using the normal vector <code>n</code>
+and again an arbitrary point <code>v</code>,
+we can find the intersection
+between the ray and the plane containing the quad:
+</p>
+
+<pre>
+    (v - p) * n
+t = -----------
+       d * n
+</pre>
+
+<p>
+There is an intersection if <code>t</code> is positive.
+</p>
+
+<h3>Floor</h3>
+
+<p>
+The floor extends infinitely along the y-plane.
+First we check to ensure the ray originates above the plane and points downwards.
+If so, there is guaranteed to be an intersection point.
+Using the ray equation, we set <code>y = 0</code>:
+</p>
+
+<pre>
+py + dy t = 0
+</pre>
+
+<p>
+Solving for <code>t</code>:
+</p>
+
+<pre>
+t = -py / dy
+</pre>
+
+<p>
+We can now determine the coordinates of the intersection point
+using the ray equation <code>p + dt</code>.
+After the intersection is performed, one of two materials is selected
+based on the x and z coordinates of the intersection,
+wrapped to a 2x2 grid and scaled down by half to enable the use of
+<code>floor()</code>. This produces the checkerboard effect:
+</p>
+
+<pre>
+ MAT 1        MAT 2
+x &lt; 0.5      x &ge; 0.5
+z &lt; 0.5      z &lt; 0.5
+
+ MAT 2        MAT 1
+x &lt; 0.5      x &ge; 0.5
+z &ge; 0.5      z &ge; 0.5
+</pre>
+
+<h2>Shading</h2>
+
+<p>
+The color of each pixel is the sum of the ambient, diffuse, and specular colors.
+The resulting color components are then clamped to a maximum of 255.
+</p>
+
+<h3>Ambient Light</h3>
+
+<p>
+The ambient coefficient is constant for all materials and defined by
+the global variable <code>ambient_light</code>, which is is multiplied with the
+object color to produce the ambient color.
+</p>
+
+<h3>Diffuse Light</h3>
+
+<p>
+Since we are modeling point lights, diffuse light
+diminishes with distance according to the inverse-square law.
+The formula for diffuse factor is:
+</p>
+
+<pre>
+ld = kd * intensity * max(0, n * l) / (l * l)
+</pre>
+
+<p>
+where <code>kd</code> is the diffuse coefficient (always 1),
+<code>intensity</code> is the base intensity of the light,
+<code>n</code> is the surface normal vector,
+<code>l</code> is the light vector,
+and <code>l * l</code> is the squared distance to the light source.
+<code>ld</code> is then multiplied with the object color
+to produce the diffuse color.
+</p>
+
+<h3>Specular Light</h3>
+
+<p>
+Specular light is brightest when the reflected light aligns with the camera,
+and diminishes with distance according to the inverse-square law:
+</p>
+
+<pre>
+ls = ks * max(0, -d * r) ^ exponent / (l * l)
+</pre>
+
+<p>
+where <code>ks</code> is the specular coefficient of the material,
+<code>intensity</code> is the base intensity of the light,
+<code>d</code> is the vector from the intersection point to the camera,
+<code>r</code> is the reflected light vector,
+<code>exponent</code> is the Phong specular exponent,
+and <code>l * l</code> is the squared distance to the light source.
+The Phong exponent is fixed at 16 for all materials
+and is implemented by squaring the dot product four times.
+Note that we cannot use the Blinn-Phong approximation because neither the light
+vector nor the camera vector are constant, due to the use of a point
+light and a perspective camera, respectively.
+<code>d</code> is negated because we want the vector from the intersection
+point to the camera, not the other way around.
+The reflected vector is:
+</p>
+
+<pre>
+r = 2(n * l)n - l
+</pre>
+
+<p>
+where <code>n</code> is the surface normal vector
+and <code>l</code> is the light vector.
+</p>
+
+<p>
+<code>ls</code> is multiplied with 255 on all components
+since all lights are white.
+</p>
+
+<div class="gallery">
+  <img src="shading.bmp" width="256" height="256">
+  <img src="shading-left.bmp" width="256" height="256">
+</div>
+
+<h2>Shadows</h2>
+
+<p>
+For each source light, a ray is cast from the intersection point to the light.
+If the ray intersects any object before it reaches the light,
+that light is ignored for shading.
+A separate function <code>intersect_scene()</code> is used that only performs
+intersection, returning early if the ray intersects with <strong>anything</strong>
+instead of continuing to search for the closest intersection point.
+</p>
+
+<div class="gallery">
+  <img src="shadows.bmp" width="256" height="256">
+  <img src="shadows-left.bmp" width="256" height="256">
+</div>
+
+<h2>Reflection</h2>
+
+<p>
+For materials with a nonzero <code>km</code>,
+raytracing will continue recursively in the reflection direction.
+The reflection vector <code>r</code> is calculated similarly to specular
+light, but using the camera vector instead of the light vector.
+Note that <code>d</code> is negated so that the source vector
+points towards the camera:
+</p>
+
+<pre>
+r = 2(n * -d)n - (-d)
+  = d - 2(n * d)n
+</pre>
+
+<p>
+The color returned by <code>raycast()</code> is multiplied by
+<code>km</code> and added to the final pixel color.
+To prevent runaway recursion, the number of recursive
+<code>raycast()</code> calls is limited to 2.
+</p>
+
+<div class="gallery">
+  <img src="final.bmp" width="256" height="256">
+  <img src="final-left.bmp" width="256" height="256">
+  <img src="final-below.bmp" width="256" height="256">
+</div>
+
+<h2>Animation</h2>
+
+<p>
+The <code>-animate</code> flag is used to render the animation.
+The frames are written to stdout as raw RGB24 pixels with no header information.
+The animation can be exported to MP4 using
+<a href="https://ffmpeg.org">FFmpeg</a>
+and providing explicit parameters to the <code>rawvideo</code> demuxer.
+</p>
+
+<p>
+The animation is very similar to the static exports;
+however, the camera will now orbit around the scene.
+This is achieved by varying the horizontal angle <code>cam_ah</code>
+at constant velocity and the vertical angle <code>cam_av</code>
+in a sine-wave pattern.
+The camera returns to its original position at the end of the video,
+so the video can be played in a loop.
+
+</main>
+</body>
+</html>

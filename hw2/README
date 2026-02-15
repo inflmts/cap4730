@@ -7,29 +7,19 @@ Author: Daniel Li
 Due: Mon Feb 16, 2026
 
 ~~~
-Dependencies
-
-The only required software is a C compiler. PNG support has been removed to
-avoid the dependencies on libpng and zlib. Note that the builtin BMP format does
-not support compression and results in substantially larger files than the
-equivalent PNG.
-
-Required for exporting the animation:
-
-  * ffmpeg: https://ffmpeg.org
-
-~~~
 Compilation
 
-    make
-    # or: gcc -Wall -o rt main.c -lm -O2
+    gcc -Wall -o rt main.c -lm -O2
 
 ~~~
 Examples
 
-Run `./rt -help` for a synopsis. An optional output filename can be appended to
-the command line; if not specified, it defaults to `test.png` (`test.bmp` if
-built with -DNO_PNG).
+After running the ray tracer, open test.bmp to see the rendered image.
+Most of the options in the examples below can be combined.
+
+Read the synopsis:
+
+    ./rt -help
 
 Use the default parameters:
 
@@ -47,4 +37,9 @@ Disable all shaders:
 
     ./rt -noshade
 
- vim:tw=80
+Change the camera position:
+
+    ./rt -left
+    ./rt -below
+
+ vim:tw=80:sw=4:sts=4
