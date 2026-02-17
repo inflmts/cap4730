@@ -188,7 +188,7 @@ z = tz + dist * cos(av) * cos(ah)
 
 <p>
 <code>cam_dx</code>, <code>cam_dy</code>, and <code>cam_dz</code>
-represent the normalized camera direction vector.
+represent the normalized camera direction (<code>d</code>) vector.
 They are calculated as follows:
 </p>
 
@@ -200,7 +200,7 @@ dz = -cos(av) * cos(ah)
 
 <p>
 <code>cam_ux</code>, <code>cam_uy</code>, and <code>cam_uz</code>
-represent the normalized camera u (right) vector.
+represent the normalized camera horizontal basis (<code>u</code>) vector.
 They are calculated as follows:
 </p>
 
@@ -212,7 +212,7 @@ uz = sin(ah)
 
 <p>
 <code>cam_vx</code>, <code>cam_vy</code>, and <code>cam_vz</code>
-represent the normalized camera v (up) vector.
+represent the normalized camera vertical basis (<code>v</code>) vector.
 They are calculated as follows:
 </p>
 
@@ -236,7 +236,7 @@ v = -((j + 0.5) - scr_height / 2) * cam_scale;
 
 <p>
 Note that <code>v</code> is negated because pixel coordinates increase
-downwards whereas <code>v</code> increases upwards.
+in the opposite direction of the <code>v</code> vector.
 0.5 is added to each pixel so that the grid stays symmetric around the origin
 of the viewing plane.
 </p>
@@ -253,6 +253,11 @@ first determining the vector to the viewing plane,
 then normalizing that vector.
 </p>
 
+<div class="gallery">
+  <img src="basic.bmp" width="256" height="256">
+  <img src="basic2.bmp" width="256" height="256">
+</div>
+
 <h3>Orthographic Camera</h3>
 
 <p>
@@ -263,14 +268,8 @@ and originate from a viewing plane that contains the camera position.
 </p>
 
 <div class="gallery">
-  <figure>
-    <img src="basic.bmp" width="256" height="256">
-    <figcaption>Perspective Camera</figcaption>
-  </figure>
-  <figure>
-    <img src="basic-orth.bmp" width="256" height="256">
-    <figcaption>Orthographic Camera</figcaption>
-  </figure>
+  <img src="basic-orth.bmp" width="256" height="256">
+  <img src="basic-orth2.bmp" width="256" height="256">
 </div>
 
 <h2>Raycasting</h2>
@@ -455,40 +454,41 @@ where <code>kd</code> is the diffuse coefficient (always 1),
 <code>n</code> is the surface normal vector,
 <code>l</code> is the light vector,
 and <code>l * l</code> is the squared distance to the light source.
-If the dot product <code>n * l</code> is negative or zero,
-diffuse and specular shading is skipped.
+If the dot product <code>n * l</code> is negative,
+diffuse and specular shading are skipped.
 <code>ld</code> is then multiplied with the object color.
 </p>
 
+<p>
+Ambient and diffuse lighting combined create rubber balls:
+</p>
+
 <div class="gallery">
-  <figure>
-    <img src="matte.bmp" width="256" height="256">
-    <figcaption>Rubber Balls</figcaption>
-  </figure>
+  <img src="matte.bmp" width="256" height="256">
+  <img src="matte2.bmp" width="256" height="256">
 </div>
 
 <h3>Specular Light</h3>
 
 <p>
-Specular light is brightest when the reflected light aligns with the camera,
-and diminishes with distance according to the inverse-square law:
+When specular lighting is enabled (default without <code>-matte</code>),
+objects will have specular highlights according to the standard formula:
 </p>
 
 <pre>
-ls = ks * max(0, -d * r) ^ exponent / (l * l)
+ls = ks * intensity * max(0, -d * r) ^ exponent
 </pre>
 
 <p>
-where <code>ks</code> is the specular coefficient (always 1),
+where <code>ks</code> is the specular coefficient (always 0.025),
 <code>intensity</code> is the base intensity of the light,
 <code>d</code> is the vector from the intersection point to the camera,
 <code>r</code> is the reflected light vector,
-<code>exponent</code> is the Phong specular exponent,
-and <code>l * l</code> is the squared distance to the light source.
-If the dot product <code>-d * r</code> is negative or zero,
+and <code>exponent</code> is the Phong specular exponent (always 32).
+If the dot product <code>-d * r</code> is negative,
 specular shading is skipped.
-The Phong exponent is fixed at 32 for all materials
-and is implemented by squaring the dot product five times.
+For efficiency, the Phong exponent is calculated
+by squaring the dot product five times.
 Note that we cannot use the Blinn-Phong approximation because neither the light
 vector nor the camera vector are constant, due to the use of a point
 light and a perspective camera, respectively.
@@ -516,7 +516,7 @@ since all lights are white.
 
 <div class="gallery">
   <img src="shading.bmp" width="256" height="256">
-  <img src="shading-left.bmp" width="256" height="256">
+  <img src="shading2.bmp" width="256" height="256">
 </div>
 
 <h2>Shadows</h2>
@@ -533,9 +533,13 @@ instead of continuing to search for the closest intersection point.
 produce shadows.
 </p>
 
+<p>
+The objects can be seen casting shadows on each other:
+</p>
+
 <div class="gallery">
   <img src="shadows.bmp" width="256" height="256">
-  <img src="shadows-left.bmp" width="256" height="256">
+  <img src="shadows2.bmp" width="256" height="256">
 </div>
 
 <h2>Reflection</h2>
@@ -564,8 +568,9 @@ To prevent runaway recursion, the number of recursive
 
 <div class="gallery">
   <img src="final.bmp" width="256" height="256">
-  <img src="final-left.bmp" width="256" height="256">
-  <img src="final-below.bmp" width="256" height="256">
+  <img src="final2.bmp" width="256" height="256">
+  <img src="final3.bmp" width="256" height="256">
+  <img src="final4.bmp" width="256" height="256">
 </div>
 
 <h2>Animation</h2>

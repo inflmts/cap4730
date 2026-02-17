@@ -369,7 +369,7 @@ static Color raycast(float x, float y, float z, float dx, float dy, float dz, in
     dr *= dr;
     dr *= dr;
     dr *= dr;
-    ls += dr;
+    ls += 0.025f * light->intensity * dr;
   }
 
   float s = ls * 255;
@@ -435,18 +435,6 @@ static void render(unsigned char *image)
   }
 }
 
-static void render_frame(int i, unsigned char *image)
-{
-  float osc = cos(2.0f * PI * i / num_frames);
-  cam_ah = -360.0f * i / num_frames;
-  cam_av = 10.0f - 10.0f * osc;
-  update_camera();
-  render(image);
-}
-
-//--------------------------------------
-// EXPORT
-
 // Write the image to an uncompressed BMP file.
 // The file should be opened for writing in binary mode.
 // Note: The file will be *much larger* than the equivalent PNG file.
@@ -510,50 +498,122 @@ static int write_image(FILE *file, const unsigned char *data)
   return 0;
 }
 
+static void render_image(const char *filename, unsigned char *image)
+{
+  if (!filename)
+    filename = "test.bmp";
+
+  update_camera();
+
+  render(image);
+
+  FILE *file = fopen(filename, "wb");
+
+  if (!file) {
+    fprintf(stderr, "Failed to open image file: %s\n", filename);
+    exit(1);
+  }
+
+  write_image(file, image);
+
+  fclose(file);
+}
+
+static void render_frame(int i, unsigned char *image)
+{
+  float osc = cos(2.0f * PI * i / num_frames);
+  cam_ah = -360.0f * i / num_frames;
+  cam_av = 10.0f - 10.0f * osc;
+  update_camera();
+  render(image);
+}
+
+static void render_animation(const char *filename, unsigned char *image)
+{
+  if (!filename)
+    filename = "test.mp4";
+
+  char command[1024];
+
+  snprintf(command, sizeof(command),
+    "ffmpeg -y -loglevel warning -f rawvideo -pixel_format rgb24 "
+    "-video_size %dx%d -framerate %d -i - \"%s\"",
+    scr_width, scr_height, fps, filename);
+
+  FILE *ffmpeg = popen(command, POPEN_MODE);
+
+  if (!ffmpeg) {
+    perror("popen");
+    exit(1);
+  }
+
+  int is_tty = isatty(2);
+
+  for (int i = 0; i < num_frames; ++i) {
+    render_frame(i, image);
+    fwrite(image, 3 * scr_width * scr_height, 1, ffmpeg);
+    if (is_tty)
+      fprintf(stderr, "\rRendering [%d/%d]...", i + 1, num_frames);
+  }
+
+  int ret = pclose(ffmpeg);
+
+  if (ret == -1) {
+    perror("pclose");
+    exit(1);
+  }
+
+  if (ret) {
+    fprintf(stderr, "\nffmpeg failed.\n");
+    exit(1);
+  }
+
+  if (is_tty)
+    fprintf(stderr, " done.\n");
+}
+
 static const char *const help =
   "Usage: rt [options] [file]\n"
   "Options:\n"
   "  -orth        use orthographic camera\n"
+  "  -hd          double resolution\n"
+  "  -left        orient camera left\n"
+  "  -back        orient camera back\n"
+  "  -below       orient camera below\n"
   "  -matte       disable specular highlights\n"
   "  -noshadows   disable shadows\n"
   "  -norecurse   disable mirror effects\n"
   "  -basic       disable all effects\n"
+  "  -animate     render animation (requires ffmpeg)\n"
+  "  -60fps       render 12x more frames\n"
   "  -help        show this help message\n"
 ;
 
 int main(int argc, char **argv)
 {
-  const char *filename = "test.bmp";
+  const char *filename = NULL;
 
   for (int i = 1; i < argc; ++i) {
     const char *arg = argv[i];
+
     if (!strcmp(arg, "-h") || !strcmp(arg, "-help") || !strcmp(arg, "--help")) {
       fputs(help, stdout);
       return 0;
-    } else if (!strcmp(arg, "-left")) {
-      cam_ah = 80.0f;
-      cam_av = 45.0f;
-    } else if (!strcmp(arg, "-below")) {
-      cam_ah = 0.0f;
-      cam_av = 0.0f;
-    } else if (!strcmp(arg, "-orth")) {
-      orthographic = 1;
-    } else if (!strcmp(arg, "-matte")) {
-      matte = 1;
-    } else if (!strcmp(arg, "-noshadows")) {
-      no_shadows = 1;
-    } else if (!strcmp(arg, "-norecurse")) {
-      recurse_limit = 0;
-    } else if (!strcmp(arg, "-basic")) {
-      basic = 1;
-    } else if (!strcmp(arg, "-animate")) {
-      animate = 1;
-    } else if (!strcmp(arg, "-high")) {
-      scr_width = 512;
-      scr_height = 512;
-      num_frames = 150;
-      fps = 30;
-    } else if (*arg != '-') {
+    }
+
+    else if (!strcmp(arg, "-orth")) orthographic = 1;
+    else if (!strcmp(arg, "-hd")) scr_width = 512, scr_height = 512;
+    else if (!strcmp(arg, "-left")) cam_ah = 80, cam_av = 45;
+    else if (!strcmp(arg, "-back")) cam_ah = 170, cam_av = 10;
+    else if (!strcmp(arg, "-below")) cam_ah = 0, cam_av = 0;
+    else if (!strcmp(arg, "-matte")) matte = 1;
+    else if (!strcmp(arg, "-noshadows")) no_shadows = 1;
+    else if (!strcmp(arg, "-norecurse")) recurse_limit = 0;
+    else if (!strcmp(arg, "-basic")) basic = 1;
+    else if (!strcmp(arg, "-animate")) animate = 1;
+    else if (!strcmp(arg, "-60fps")) num_frames = 300, fps = 60;
+
+    else if (*arg != '-') {
       filename = arg;
     } else {
       fprintf(stderr, "Invalid option: %s\n", arg);
@@ -568,64 +628,10 @@ int main(int argc, char **argv)
     return 1;
   }
 
-  if (animate) {
-    char command[1024];
+  if (animate)
+    render_animation(filename, image);
+  else
+    render_image(filename, image);
 
-    snprintf(command, sizeof(command),
-      "ffmpeg -y -loglevel warning -f rawvideo -pixel_format rgb24 "
-      "-video_size %dx%d -framerate %d -i - \"%s\"",
-      scr_width, scr_height, fps, filename);
-
-    FILE *ffmpeg = popen(command, POPEN_MODE);
-
-    if (!ffmpeg) {
-      perror("popen");
-      return 1;
-    }
-
-    int is_tty = isatty(2);
-
-    for (int i = 0; i < num_frames; ++i) {
-      render_frame(i, image);
-      fwrite(image, 3 * scr_width * scr_height, 1, ffmpeg);
-      if (is_tty)
-        fprintf(stderr, "\rRendering [%d/%d]...", i + 1, num_frames);
-    }
-
-    int ret = pclose(ffmpeg);
-
-    if (ret == -1) {
-      perror("pclose");
-      return 1;
-    }
-
-    if (ret) {
-      fprintf(stderr, "\nffmpeg failed.\n");
-      return 1;
-    }
-
-    if (is_tty)
-      fprintf(stderr, " done.\n");
-
-    free(image);
-
-    return 0;
-  }
-
-  update_camera();
-
-  render(image);
-
-  FILE *file = fopen(filename, "wb");
-
-  if (!file) {
-    fprintf(stderr, "Failed to open image file: %s\n", filename);
-    return 1;
-  }
-
-  write_image(file, image);
-
-  fclose(file);
-
-  free(image);
+  return 0;
 }
