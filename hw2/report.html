@@ -25,15 +25,6 @@ h1, h2, h3 {
   break-after: avoid;
 }
 
-figure {
-  color: #444;
-  text-align: center;
-}
-
-figure img {
-  margin: 0 auto 0.25rem auto;
-}
-
 img {
   display: block;
 }
@@ -91,8 +82,9 @@ The raytracer program <code>rt</code> outputs images as
 <a href="https://en.wikipedia.org/wiki/BMP_file_format">BMP files</a>.
 The format is simple enough to write that
 <strong>no external libraries are needed.</strong>
-<code>rt</code> originally supported PNG exports,
-which resulted in substantially smaller files; however, this required
+See <code>write_image()</code>.
+Using PNG format would allow for substantially smaller files,
+but this would require additional libraries like
 <a href="https://www.libpng.org/pub/png/libpng.html">libpng</a>
 and
 <a href="https://zlib.net">zlib</a>.
@@ -115,6 +107,7 @@ The default output file is <code>test.bmp</code>.
 
 <p>
 The scene consists of lights, spheres, and an infinite floor.
+The scene is defined in several global variables, described below.
 </p>
 
 <p>
@@ -155,6 +148,7 @@ The <code>floors</code> array contains the two colors of the checkerboard floor.
 <h2>Camera</h2>
 
 <p>
+Camera rays are generated in the <code>render_pixel()</code> function.
 The camera position and orientation are defined in spherical coordinates.
 <code>cam_tx</code>, <code>cam_ty</code>, and <code>cam_tz</code>
 specify the target point of the camera; the camera always faces towards
@@ -244,8 +238,6 @@ of the viewing plane.
 <h3>Perspective Camera</h3>
 
 <p>
-The ray generator for perspective cameras is implemented in
-<code>generate_ray_perspective()</code>.
 In a perspective camera, all rays start from the camera position
 and intersect the viewing plane at the pixel location.
 The ray direction is calculated by
@@ -261,8 +253,6 @@ then normalizing that vector.
 <h3>Orthographic Camera</h3>
 
 <p>
-The ray generator for perspective cameras is implemented in
-<code>generate_ray_orthographic()</code>.
 In an orthographic/parallel camera, all rays have the same direction
 and originate from a viewing plane that contains the camera position.
 </p>
@@ -335,12 +325,15 @@ Otherwise, the ray equation can be used to compute the intersection point.
 <h3>Quads</h3>
 
 <p>
-To determine whether a ray <code>p + dt</code> intersects a triangle, quad,
-or any convex polygon, we check to see if the ray is on
+To determine whether a ray <code>p + dt</code> intersects a triangle, a quad,
+or any other convex polygon, we check to see if the ray is on
 the right side of each edge.
 We take an arbitrary vertex <code>v</code> and the edge <code>e</code>
 connecting it to the next counterclockwise vertex.
-Here is the formula:
+There are three vectors to consider:
+the direction <code>d</code>, the edge <code>e</code>,
+and the vector from <code>p</code> to <code>v</code>.
+We can use the <a href="https://en.wikipedia.org/wiki/Triple_product#Scalar_triple_product">triple product</a>:
 </p>
 
 <pre>
@@ -356,13 +349,21 @@ between the ray and the plane containing the quad:
 </p>
 
 <pre>
+n * (p + td - v) = 0
+</pre>
+
+<p>
+Solving for <code>t</code>:
+</p>
+
+<pre>
     (v - p) * n
 t = -----------
        d * n
 </pre>
 
 <p>
-There is an intersection if <code>t</code> is positive.
+The ray intersects the plane if <code>t</code> is positive.
 </p>
 
 <h3>Floor</h3>
@@ -420,6 +421,9 @@ brightness = (1 - dy)^16
 where <code>dy</code> is the y-component of the camera direction.
 Like the Phong exponent, raising to the 16th power is implemented
 by squaring four times.
+This will not work if <code>dy &lt; 0</code>,
+but that cannot happen because the ray would intersect with the floor,
+assuming the camera is above the floor.
 </p>
 
 <h2>Shading</h2>
@@ -451,7 +455,7 @@ ld = kd * intensity * max(0, n * l) / (l * l)
 <p>
 where <code>kd</code> is the diffuse coefficient (always 1),
 <code>intensity</code> is the base intensity of the light,
-<code>n</code> is the surface normal vector,
+<code>n</code> is the surface normal,
 <code>l</code> is the light vector,
 and <code>l * l</code> is the squared distance to the light source.
 If the dot product <code>n * l</code> is negative,
@@ -505,7 +509,7 @@ r = 2(n * l)n - l
 </pre>
 
 <p>
-where <code>n</code> is the surface normal vector
+where <code>n</code> is the surface normal
 and <code>l</code> is the light vector.
 </p>
 
@@ -577,25 +581,29 @@ To prevent runaway recursion, the number of recursive
 
 <p>
 The <code>-animate</code> flag is used to render the animation.
-Some of the options may be helpful in speeding up the process.
-Make sure to specify an appropriate filename (eg. <code>test.mp4</code>).
+The default filename is <code>test.mp4</code>.
+Specifying <code>-60fps</code> increases the framerate from 5 to 60 FPS.
+Some of the more expensive features may be disabled
+(eg. <code>-noshadows</code> or <code>-norecurse</code>) if this is too slow.
 The raw RGB24 pixels are fed to
 <a href="https://ffmpeg.org">ffmpeg</a>
 running in a separate <code>popen()</code>-ed process,
 which reads the data using the <code>rawvideo</code> demuxer
-and converts the video to MP4
-or whatever format the output file extension implies.
-Specifying <code>-high</code> doubles the resolution to 512x512
-and increases the framerate from 5 to 30 FPS.
+and converts the video to MP4 or some other format
+based on the output file extension.
+See <code>render_animation()</code>.
+</p>
 
 <p>
 The animation is very similar to the static exports;
 however, the camera will now orbit around the scene.
-This is achieved by varying the horizontal angle <code>cam_ah</code>
-at constant velocity and the vertical angle <code>cam_av</code>
-in a sine-wave pattern.
+This is achieved in <code>render_frame()</code> by
+varying the horizontal angle <code>cam_ah</code> at constant velocity
+and oscillating the camera distance <code>cam_dist</code>
+and vertical angle <code>cam_av</code> in a sine-wave pattern.
 The camera returns to its original position at the end of the video,
 so the video can be played in a loop.
+</p>
 
 </main>
 </body>

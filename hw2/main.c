@@ -522,6 +522,7 @@ static void render_image(const char *filename, unsigned char *image)
 static void render_frame(int i, unsigned char *image)
 {
   float osc = cos(2.0f * PI * i / num_frames);
+  cam_dist = 20.0f - 5.0f * osc;
   cam_ah = -360.0f * i / num_frames;
   cam_av = 10.0f - 10.0f * osc;
   update_camera();

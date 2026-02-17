@@ -3,13 +3,15 @@ rt: main.c
 
 # Images
 
-images: \
+images = \
 	basic.bmp basic2.bmp \
 	basic-orth.bmp basic-orth2.bmp \
 	matte.bmp matte2.bmp \
 	shading.bmp shading2.bmp \
 	shadows.bmp shadows2.bmp \
 	final.bmp final2.bmp final3.bmp final4.bmp
+
+images: $(images)
 
 basic.bmp: rt
 	./rt -basic $@
@@ -68,7 +70,7 @@ dist: hw2.tar.gz
 hw2.tar.gz: README Makefile main.c report.pdf hd.mp4
 	tar -czf $@ $^
 
-report.pdf: report.html images
+report.pdf: report.html $(images)
 	chromium --headless --disable-gpu --print-to-pdf=$@ \
 	--no-pdf-header-footer $< >/dev/null 2>&1
 
