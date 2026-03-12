@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>CAP4730 &ndash; Assignment 3</title>
+<style>
+* {
+  margin: 0;
+}
+
+body {
+  margin: 1in;
+  max-width: 6.5in;
+  line-height: 1.5;
+  font-family: sans-serif;
+  font-size: 11pt;
+}
+
+@media print {
+  body { margin: 0; }
+  @page { margin: 1in; }
+}
+
+h1, h2, h3 {
+  margin-top: 1em;
+  break-after: avoid;
+}
+
+img {
+  display: block;
+}
+
+figure {
+  margin: 2em 0;
+  text-align: center;
+}
+
+figure > img {
+  margin: 0 auto;
+}
+
+ol, ul {
+  padding-left: 1.5rem;
+}
+
+p {
+  margin: 1em 0;
+}
+
+pre {
+  background-color: #eee;
+  padding: 1rem;
+  break-inside: avoid;
+  font-size: smaller;
+}
+
+a {
+  font-weight: bold;
+  color: #f05;
+}
+
+a:hover {
+  background-color: #f05;
+  color: white;
+  text-decoration: none;
+}
+
+code, kbd {
+  background-color: #eee;
+  padding: 0.125rem 0.25rem;
+  font-size: smaller;
+}
+
+.center {
+  text-align: center;
+}
+
+.mat4 {
+  display: inline-grid;
+  vertical-align: middle;
+  grid-auto-flow: column;
+  text-align: center;
+}
+
+.mat4::before, .mat4::after {
+  content: "";
+  border: 2px solid black;
+  width: 0.25rem;
+  grid-row: span 4;
+}
+
+.mat4::before { border-right: none; }
+.mat4::after { border-left: none; }
+
+.mat4 > * {
+  margin: 0.125rem 0.25rem;
+}
+</style>
+</head>
+<body>
+<main>
+
+<h1>CAP4730 &ndash; Assignment 3</h1>
+
+<p>
+<strong>Author:</strong> Daniel Li
+<br>
+<strong>Due:</strong> Wed Mar 11, 2026
+</p>
+
+<p>
+See the provided <code>README</code> for compilation and usage instructions.
+</p>
+
+<h2>1. Linear Algebra</h2>
+
+<h3>(a) Triangle Area</h3>
+
+<p>
+Let <b>a</b> and <b>b</b> be vectors representing two sides of a triangle,
+and let <b>&theta;</b> be the angle between them. Then:
+</p>
+<pre>
+(1/2)|<b>a</b> &times; <b>b</b>| = (1/2)|<b>a</b>||<b>b</b>|sin(<b>&theta;</b>)
+</pre>
+<p>
+which is the area of the triangle.
+</p>
+<pre>
+| x0 x1 x2 |
+| y0 y1 y2 |
+|  1  1  1 |
+= x0 (y1 - y2) - x1 (y0 - y2) + x2 (y0 - y1)
+= x0 y1 - x0 y2 - x1 y0 + x1 y2 + x2 y0 - x2 y1
+= x1 y2 - x1 y0 - x0 y2 - x2 y1 + x2 y0 + x0 y1
+= x1 y2 - x1 y0 - x0 y2 + x0 y0 - x2 y1 + x2 y0 + x0 y1 - x0 y0
+= (x1 y2 - x1 y0 - x0 y2 + x0 y0) - (x2 y1 - x2 y0 - x0 y1 + x0 y0)
+= (x1 - x0)(y2 - y0) - (x2 - x0)(y1 - y0)
+= |(x1 - x0, y1 - y0, 0) &times; (x2 - x0, y2 - y0, 0)|
+</pre>
+<p>
+Since (x1 - x0, y1 - y0, 0) and (x2 - x0, y2 - y0, 0)
+represent two sides of the triangle in the x-y plane,
+the determinant gives twice the area of the triangle.
+</p>
+
+<h3>(b) Rotation Around Axis</h3>
+
+<p>
+We first translate <b>p<sub>0</sub></b> to the origin:
+</p>
+<p class="center">
+<span class="mat4">
+<span>1</span><span>0</span><span>0</span><span>0</span>
+<span>0</span><span>1</span><span>0</span><span>0</span>
+<span>0</span><span>0</span><span>1</span><span>0</span>
+<span>&minus;x<sub>0</sub></span><span>&minus;y<sub>0</sub></span><span>&minus;z<sub>0</sub></span><span>1</span>
+</span>
+</p>
+<p>
+The axis vector <b>p<sub>1</sub></b>&minus;<b>p<sub>0</sub></b> now passes through the origin.
+We first rotate around the y-axis to bring the axis vector onto the x-y plane:
+</p>
+<p class="center">
+<span class="mat4">
+<span>(x<sub>1</sub>&minus;x<sub>0</sub>)/h</span><span>0</span><span>&minus;(z<sub>1</sub>&minus;z<sub>0</sub>)/h</span><span>0</span>
+<span>0</span><span>1</span><span>0</span><span>0</span>
+<span>(z<sub>1</sub>&minus;z<sub>0</sub>)/h</span><span>0</span><span>(x<sub>1</sub>&minus;x<sub>0</sub>)/h</span><span>0</span>
+<span>0</span><span>0</span><span>0</span><span>1</span>
+</span>
+</p>
+<p class="center">
+h = sqrt((x<sub>1</sub>&minus;x<sub>0</sub>)<sup>2</sup>
+       + (z<sub>1</sub>&minus;z<sub>0</sub>)<sup>2</sup>)
+</p>
+<p>
+The axis vector becomes (h, y<sub>1</sub>&minus;y<sub>0</sub>, 0).
+We now rotate around the z-axis to bring the axis vector onto the x-axis:
+</p>
+<p class="center">
+<span class="mat4">
+<span>h/k</span><span>&minus;(y<sub>1</sub>&minus;y<sub>0</sub>)/k</span><span>0</span><span>0</span>
+<span>(y<sub>1</sub>&minus;y<sub>0</sub>)/k</span><span>h/k</span><span>0</span><span>0</span>
+<span>0</span><span>0</span><span>1</span><span>0</span>
+<span>0</span><span>0</span><span>0</span><span>1</span>
+</span>
+</p>
+<p class="center">
+k = sqrt(h<sup>2</sup> + (y<sub>1</sub>&minus;y<sub>0</sub>)<sup>2</sup>)
+  = sqrt((x<sub>1</sub>&minus;x<sub>0</sub>)<sup>2</sup>
+       + (y<sub>1</sub>&minus;y<sub>0</sub>)<sup>2</sup>
+       + (z<sub>1</sub>&minus;z<sub>0</sub>)<sup>2</sup>)
+</p>
+<p>
+Now we perform the actual rotation around the x-axis:
+</p>
+<p class="center">
+<span class="mat4">
+<span>1</span><span>0</span><span>0</span><span>0</span>
+<span>0</span><span>cos(&theta;)</span><span>sin(&theta;)</span><span>0</span>
+<span>0</span><span>&minus;sin(&theta;)</span><span>cos(&theta;)</span><span>0</span>
+<span>0</span><span>0</span><span>0</span><span>1</span>
+</span>
+</p>
+<p>
+And undo all the previous transformations:
+</p>
+<p class="center">
+<span class="mat4">
+<span>1</span><span>0</span><span>0</span><span>0</span>
+<span>0</span><span>1</span><span>0</span><span>0</span>
+<span>0</span><span>0</span><span>1</span><span>0</span>
+<span>x<sub>0</sub></span><span>y<sub>0</sub></span><span>z<sub>0</sub></span><span>1</span>
+</span>
+<span class="mat4">
+<span>(x<sub>1</sub>&minus;x<sub>0</sub>)/h</span><span>0</span><span>(z<sub>1</sub>&minus;z<sub>0</sub>)/h</span><span>0</span>
+<span>0</span><span>1</span><span>0</span><span>0</span>
+<span>&minus;(z<sub>1</sub>&minus;z<sub>0</sub>)/h</span><span>0</span><span>(x<sub>1</sub>&minus;x<sub>0</sub>)/h</span><span>0</span>
+<span>0</span><span>0</span><span>0</span><span>1</span>
+</span>
+<span class="mat4">
+<span>h/k</span><span>(y<sub>1</sub>&minus;y<sub>0</sub>)/k</span><span>0</span><span>0</span>
+<span>&minus;(y<sub>1</sub>&minus;y<sub>0</sub>)/k</span><span>h/k</span><span>0</span><span>0</span>
+<span>0</span><span>0</span><span>1</span><span>0</span>
+<span>0</span><span>0</span><span>0</span><span>1</span>
+</span>
+</p>
+<p>
+Multiplying these matrices from right to left produces the final rotation matrix.
+</p>
+
+<h3>(c) Eigenvalues and Eigenvectors</h3>
+
+<p>
+If <b>p<sub>0</sub></b> and <b>p<sub>1</sub></b> are scalar multiples of each other
+(there exists c such that <b>p<sub>0</sub></b> = c<b>p<sub>1</sub></b> or one of
+<b>p<sub>0</sub></b> or <b>p<sub>1</sub></b> is the origin),
+then the axis of rotation passes through the origin.
+Any multiple of <b>p<sub>0</sub></b> and <b>p<sub>1</sub></b>
+is an eigenvector of the above matrix, as rotating a point on the axis
+leaves it unchanged (eigenvalue &lambda; = 1).
+</p>
+
+<h2>2. OpenGL Viewer</h2>
+
+<h3>Vertex Colors</h3>
+
+<p>
+Vertex colors are implemented by expanding vertices to six floats each
+to accommodate the additional red, green, and blue values.
+The color is passed to the vertex shader as a second attribute <code>color</code>,
+offset from <code>pos</code> by three floats,
+which is passed to the rasterizer unchanged.
+The fragment shader then sets the pixel color to the interpolated value.
+</p>
+
+<h3>Meshes</h3>
+
+<p>
+Meshes are implemented in the <code>Mesh</code> structure
+and loaded from .obj files by <code>load_mesh()</code>.
+The loader handles faces with more than three vertices
+by breaking them into triangle strips,
+however this will only work with convex faces.
+Colors are mapped from the vertex mormals,
+adjusting the range of each component from [&minus;1,1] to [0,1].
+Vertices without normal information are given the color white (1,1,1).
+</p>
+
+<figure>
+  <img src="image1.png" width="400" height="318.5">
+  <figcaption>cow.obj</figcaption>
+</figure>
+
+<h3>Shaders</h3>
+
+<p>
+The vertex and fragment shaders are read and compiled from
+<code>vertex.glsl</code> and <code>fragment.glsl</code>, respectively.
+The <code>compile_shader()</code> function reads the source code into a buffer
+which is then passed to <code>glShaderSource()</code>.
+</p>
+
+<p>
+The vertex shader takes the vertex positions <code>pos</code>
+and the model matrix <code>transform</code> as input,
+and multiplies them to transform the coordinates to clip space.
+(The z-coordinate is negated because the OpenGL clip space is left-handed.)
+</p>
+
+<h3>Model View Matrices</h3>
+
+<p>
+The <code>Mat4</code> structure represents a 4x4 matrix.
+Each <code>Mesh</code> has a model view matrix called <code>transform</code>
+that is passed to the vertex shader via a uniform of the same name.
+Objects are scaled, rotated, and translated by manipulating this matrix.
+</p>
+
+<p>
+The model view matrix can also be applied to the vertex positions
+before sending them to the GPU. However, this has some performance drawbacks:
+</p>
+
+<ul>
+<li>
+The calculations are performed sequentially on the CPU
+and cannot take advantage of the massive parallelism offered by the GPU.
+This is especially noticeable with meshes with a large number of vertices.
+</li>
+<li>
+All the vertices must be re-uploaded to the GPU via calls to <code>glBufferData()</code>
+every time the model matrix changes, which becomes prohibitively expensive
+as the number of vertices increases.
+In contrast, uploading the model matrix via <code>glUniformMatrix4fv()</code>
+transfers significantly less data.
+</li>
+</ul>
+
+<figure>
+  <img src="image2.png" width="400" height="318.5">
+  <figcaption>cow.obj (manipulated)</figcaption>
+</figure>
+
+<h3>Multiple Objects</h3>
+
+<p>
+Each mesh has a separate Vertex Array Object (VAO) and model matrix.
+The <code>render_mesh()</code> function binds the VAO, uploads the model matrix
+as the <code>transform</code> uniform, then draws the mesh.
+This way, multiple objects can be drawn in the scene.
+If at least two objects are present and they have different positions,
+then the user can rotate them around the axis connecting their centers
+by holding down the <kbd>Space</kbd> key.
+The rotation matrix is constructed using the process described previously.
+</p>
+
+<figure>
+  <img src="image3.png" width="400" height="318.5">
+  <figcaption>cow.obj and flowers.obj</figcaption>
+</figure>
+
+<figure>
+  <img src="image4.png" width="400" height="318.5">
+  <figcaption>cow.obj and flowers.obj (rotating)</figcaption>
+</figure>
+
+</main>
+</body>
+</html>
