@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>CAP4730 &ndash; Assignment 4</title>
+<style>
+* {
+  margin: 0;
+}
+
+body {
+  margin: 1in;
+  max-width: 6.5in;
+  line-height: 1.5;
+  font-family: sans-serif;
+  font-size: 11pt;
+}
+
+@media print {
+  body { margin: 0; }
+  @page { margin: 1in; }
+}
+
+h1, h2, h3 {
+  margin-top: 1em;
+  break-after: avoid;
+}
+
+img {
+  display: block;
+}
+
+figure {
+  margin: 2em 0;
+  text-align: center;
+}
+
+figure > img {
+  margin: 0 auto;
+}
+
+ol, ul {
+  padding-left: 1.5rem;
+}
+
+p {
+  margin: 1em 0;
+}
+
+pre:not(.matrix) {
+  background-color: #eee;
+  padding: 1rem;
+  break-inside: avoid;
+  font-size: smaller;
+}
+
+a {
+  font-weight: bold;
+  color: #f05;
+}
+
+a:hover {
+  background-color: #f05;
+  color: white;
+  text-decoration: none;
+}
+
+code, kbd {
+  background-color: #eee;
+  padding: 0.125rem 0.25rem;
+  font-size: smaller;
+}
+
+.center {
+  text-align: center;
+}
+</style>
+</head>
+<body>
+<main>
+
+<h1>CAP4730 &ndash; Assignment 4</h1>
+
+<h2>Perspective Projection Matrix</h2>
+
+<p>
+The projection from camera space to viewport space is defined by these parameters:
+</p>
+<ul>
+<li><code>d</code> &mdash; perspective depth (positive)</li>
+<li><code>a</code> &mdash; aspect ratio (width/height)</li>
+<li><code>n</code> &mdash; near plane z-coordinate (negative)</li>
+<li><code>f</code> &mdash; far plane z-coordinate (negative)</li>
+</ul>
+<p>
+The viewport width (-1 to 1 in clip space)
+is defined to be 2 world units (-1 to 1) at depth <code>d</code>.
+In this implementation, the value of <code>d</code>
+is independent of the values of <code>n</code> and <code>f</code>.
+The projection matrix is passed to the vertex shader via
+<code>uniform mat4 proj</code> and is defined as:
+</p>
+
+<pre>
+| d   0         0           0       |
+| 0  d*a        0           0       |
+| 0   0   ((f+n)/(n-f)) (2fn/(f-n)) |
+| 0   0        -1           0       |
+</pre>
+
+<h2>Depth Visualization</h2>
+
+<p>
+Press <kbd>Y</kbd> to toggle the z-buffer visualization.
+This is passed to the shaders via <code>uniform bool zflag</code>.
+Fragments closer to the camera are rendered lighter than
+fragments farther from the camera.
+Press <kbd>G</kbd> to switch between true <code>z</code> coordinates
+(derived from position information passed as <code>vposition</code>),
+and divided <code>z'</code> coordinates
+(derived from <code>gl_FragCoord</code>).
+The values are adjusted linearly to make differences in depth visible
+while preserving the nonlinear behavior of <code>z'</code> coordinates.
+Normal and texture attributes are not used in this mode.
+</p>
+
+<h2>Shading</h2>
+
+<p>
+Press <kbd>F</kbd> to switch between true and flat shading.
+Normals are passed to the vertex shader via the <code>normal</code> attribute.
+Each VBO is extended with both true and flat normals
+(<code>normal</code> and <code>flat</code> in the <code>Vertex</code> structure),
+and each mesh has two VAOs that only differ in which set of normals is selected.
+<kbd>F</kbd> is implemented by switching between these two VAOs.
+True normals are taken from the mesh file,
+while flat normals are calculated perpendicular to each triangle.
+For meshes without true normal information,
+the flat normals will also be used as the true normals.
+<kbd>F</kbd> will have no effect for these meshes.
+</p>
+
+<p>
+Press <kbd>G</kbd> to switch between Gouraud and Phong shading.
+This is passed to the shaders via <code>uniform bool gflag</code>.
+Both methods perform the same lighting calculations but at different stages.
+The ambient, diffuse, and specular base colors are passed to the shaders
+via <code>uniform vec3 ambient</code>, etc.
+Gouraud shading calculates lighting at the vertex stage
+and passes the ambient/diffuse color (multiplied by texture in fragment shader)
+as <code>vposition</code>
+and the specular color (not multiplied by texture)
+as <code>vnormal</code>.
+Phong shading calculates lighting at the fragment stage,
+using (world) position and normal information passed as
+<code>vposition</code> and <code>vnormal</code>, respectively.
+Note that there are very subtle differences
+between Gouraud and Phong shading even when using flat normals,
+due to where exactly the lighting calculations are performed in each triangle.
+</p>
+
+<h2>Textures</h2>
+
+<p>
+Press <kbd>T</kbd> to toggle texture mapping.
+This is passed to the shaders via <code>uniform bool tflag</code>.
+A simple 2x2 checkerboard pattern is passed to the fragment shader
+via <code>uniform sampler2D tex</code>.
+Each VBO is extended with generated texture coordinates
+based on the x-y coordinates of each vertex
+(<code>texcoord</code> in the <code>Vertex</code> structure),
+which are passed to the vertex shader via the <code>texcoord</code> attribute.
+Texture mapping is supported even when using Gouraud shading
+by splitting the interpolated color into multiplied and non-multiplied parts,
+as stated previously.
+</p>
+
+</main>
+</body>
+</html>

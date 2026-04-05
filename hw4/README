@@ -1,0 +1,48 @@
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+  CAP4730 - Assignment 3
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+INTRODUCTION:
+
+    This submission bundle includes two meshes, cow.obj and flowers.obj.
+    More meshes are available at:
+
+    https://www.dropbox.com/s/ffejwevoylh4kjz/data.tgz
+
+COMPILATION:
+
+    make
+
+USAGE:
+
+    ./model [files...]
+
+KEYS:
+
+    Escape Q    quit
+    Tab         switch between objects
+    W A S D     move object
+    Z X         move object closer/farther
+    I O         scale object
+    [ ] Arrows  rotate object
+    Space       spin around common axis (2+ objects)
+    Backspace   spin other way
+    F           toggle normal/flat shading
+    G           toggle gouraud/phong shading, toggle z/z'
+    Y           toggle depth visualization
+    T           toggle texture
+
+EXAMPLES:
+
+    ./model
+
+        View default object (cow.obj).
+
+    ./model cow.obj
+
+        Same as above, but explicit.
+
+    ./model cow.obj flowers.obj
+
+        View two objects.
+
