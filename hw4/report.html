@@ -12,7 +12,7 @@ body {
   margin: 1in;
   max-width: 6.5in;
   line-height: 1.5;
-  font-family: sans-serif;
+  font-family: "Inter", sans-serif;
   font-size: 11pt;
 }
 
@@ -47,7 +47,7 @@ p {
   margin: 1em 0;
 }
 
-pre:not(.matrix) {
+pre {
   background-color: #eee;
   padding: 1rem;
   break-inside: avoid;
@@ -71,8 +71,14 @@ code, kbd {
   font-size: smaller;
 }
 
-.center {
-  text-align: center;
+.row {
+  margin: 2em 0;
+  display: flex;
+  gap: 1rem;
+}
+
+.row > * {
+  margin: 0;
 }
 </style>
 </head>
@@ -93,20 +99,37 @@ The projection from camera space to viewport space is defined by these parameter
 <li><code>f</code> &mdash; far plane z-coordinate (negative)</li>
 </ul>
 <p>
-The viewport width (-1 to 1 in clip space)
-is defined to be 2 world units (-1 to 1) at depth <code>d</code>.
+The project matrix is constructed so that:
+</p>
+<ul>
+<li><code>y = -1, 1</code> maps to <code>y' = -1, 1</code> at depth <code>d</code></li>
+<li><code>x</code> maps to <code>x'</code> such that the aspect ratio is preserved</li>
+<li><code>z = n, f</code> maps to <code>z' = -1, 1</code></li>
+</ul>
+<p>
 In this implementation, the value of <code>d</code>
 is independent of the values of <code>n</code> and <code>f</code>.
-The projection matrix is passed to the vertex shader via
+The matrix is passed to the vertex shader via
 <code>uniform mat4 proj</code> and is defined as:
 </p>
 
 <pre>
-| d   0         0           0       |
-| 0  d*a        0           0       |
-| 0   0   ((f+n)/(n-f)) (2fn/(f-n)) |
-| 0   0        -1           0       |
+| d/a  0        0           0       |
+|  0   d        0           0       |
+|  0   0  ((f+n)/(n-f)) (2fn/(f-n)) |
+|  0   0       -1           0       |
 </pre>
+
+<div class="row">
+<figure>
+  <img src="image1.png" width="300" height="225" />
+  <figcaption>Scene with low perspective depth</figcaption>
+</figure>
+<figure>
+  <img src="image2.png" width="300" height="225" />
+  <figcaption>Scene with high perspective depth</figcaption>
+</figure>
+</div>
 
 <h2>Depth Visualization</h2>
 
@@ -124,6 +147,17 @@ while preserving the nonlinear behavior of <code>z'</code> coordinates.
 Normal and texture attributes are not used in this mode.
 </p>
 
+<div class="row">
+<figure>
+  <img src="image3.png" width="300" height="225" />
+  <figcaption>Linear (z) depth visualization</figcaption>
+</figure>
+<figure>
+  <img src="image4.png" width="300" height="225" />
+  <figcaption>Divided (z') depth visualization</figcaption>
+</figure>
+</div>
+
 <h2>Shading</h2>
 
 <p>
@@ -140,6 +174,11 @@ the flat normals will also be used as the true normals.
 <kbd>F</kbd> will have no effect for these meshes.
 </p>
 
+<figure>
+  <img src="image7.png" width="400" height="300" />
+  <figcaption>Flat Phong shading</figcaption>
+</figure>
+
 <p>
 Press <kbd>G</kbd> to switch between Gouraud and Phong shading.
 This is passed to the shaders via <code>uniform bool gflag</code>.
@@ -154,10 +193,21 @@ as <code>vnormal</code>.
 Phong shading calculates lighting at the fragment stage,
 using (world) position and normal information passed as
 <code>vposition</code> and <code>vnormal</code>, respectively.
-Note that there are very subtle differences
-between Gouraud and Phong shading even when using flat normals,
-due to where exactly the lighting calculations are performed in each triangle.
+Note that even when using flat normals,
+there is a visible difference between Gouraud and Phong shading
+when a shiny surface is very close to a point light.
 </p>
+
+<div class="row">
+<figure>
+  <img src="image5.png" width="300" height="225" />
+  <figcaption>Phong shading</figcaption>
+</figure>
+<figure>
+  <img src="image6.png" width="300" height="225" />
+  <figcaption>Gouraud shading</figcaption>
+</figure>
+</div>
 
 <h2>Textures</h2>
 
@@ -166,14 +216,22 @@ Press <kbd>T</kbd> to toggle texture mapping.
 This is passed to the shaders via <code>uniform bool tflag</code>.
 A simple 2x2 checkerboard pattern is passed to the fragment shader
 via <code>uniform sampler2D tex</code>.
-Each VBO is extended with generated texture coordinates
-based on the x-y coordinates of each vertex
+Each VBO is extended with texture coordinates
+read in <code>load_mesh()</code>
 (<code>texcoord</code> in the <code>Vertex</code> structure),
 which are passed to the vertex shader via the <code>texcoord</code> attribute.
 Texture mapping is supported even when using Gouraud shading
 by splitting the interpolated color into multiplied and non-multiplied parts,
 as stated previously.
+The texture currently only has a visible effect for the cage
+because none of the meshes have texture coordinates,
+so they all sample (0, 0) which is white.
 </p>
+
+<figure>
+  <img src="image8.png" width="400" height="300" />
+  <figcaption>Full scene with flat Phong shading</figcaption>
+</figure>
 
 </main>
 </body>

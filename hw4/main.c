@@ -414,21 +414,23 @@ static void key_callback(GLFWwindow *window, int key, int scancode, int action, 
 
 static void process_input(GLFWwindow *window, float dt)
 {
+#define ALT(accel) (PRESSED(LEFT_ALT) ? 0.125f * (accel) : (accel))
 #define PRESSED(key) glfwGetKey(window, GLFW_KEY_ ## key)
-  if (PRESSED(A)) cam_vx -= cam_move_accel * cosf(cam_h) * dt, cam_vz += cam_move_accel * sinf(cam_h) * dt;
-  if (PRESSED(D)) cam_vx += cam_move_accel * cosf(cam_h) * dt, cam_vz -= cam_move_accel * sinf(cam_h) * dt;
-  if (PRESSED(W)) cam_vz -= cam_move_accel * cosf(cam_h) * dt, cam_vx -= cam_move_accel * sinf(cam_h) * dt;
-  if (PRESSED(S)) cam_vz += cam_move_accel * cosf(cam_h) * dt, cam_vx += cam_move_accel * sinf(cam_h) * dt;
-  if (PRESSED(LEFT_SHIFT))  cam_vy -= cam_move_accel * dt;
-  if (PRESSED(SPACE))       cam_vy += cam_move_accel * dt;
-  if (PRESSED(RIGHT))       cam_vh -= cam_turn_accel * dt;
-  if (PRESSED(LEFT))        cam_vh += cam_turn_accel * dt;
-  if (PRESSED(DOWN))        cam_vv -= cam_turn_accel * dt;
-  if (PRESSED(UP))          cam_vv += cam_turn_accel * dt;
+  float dv;
+  if (PRESSED(A)) dv = ALT(cam_move_accel) * dt, cam_vx -= dv * cosf(cam_h), cam_vz += dv * sinf(cam_h);
+  if (PRESSED(D)) dv = ALT(cam_move_accel) * dt, cam_vx += dv * cosf(cam_h), cam_vz -= dv * sinf(cam_h);
+  if (PRESSED(W)) dv = ALT(cam_move_accel) * dt, cam_vz -= dv * cosf(cam_h), cam_vx -= dv * sinf(cam_h);
+  if (PRESSED(S)) dv = ALT(cam_move_accel) * dt, cam_vz += dv * cosf(cam_h), cam_vx += dv * sinf(cam_h);
+  if (PRESSED(LEFT_SHIFT))  cam_vy -= ALT(cam_move_accel) * dt;
+  if (PRESSED(SPACE))       cam_vy += ALT(cam_move_accel) * dt;
+  if (PRESSED(RIGHT))       cam_vh -= ALT(cam_turn_accel) * dt;
+  if (PRESSED(LEFT))        cam_vh += ALT(cam_turn_accel) * dt;
+  if (PRESSED(DOWN))        cam_vv -= ALT(cam_turn_accel) * dt;
+  if (PRESSED(UP))          cam_vv += ALT(cam_turn_accel) * dt;
   if (PRESSED(LEFT_BRACKET))  rotate_mesh(current_mesh, -rotate_vel * dt);
   if (PRESSED(RIGHT_BRACKET)) rotate_mesh(current_mesh, rotate_vel * dt);
-  if (PRESSED(MINUS)) depth -= depth_vel * dt, proj_update = 1;
-  if (PRESSED(EQUAL)) depth += depth_vel * dt, proj_update = 1;
+  if (PRESSED(MINUS)) depth -= ALT(depth_vel) * dt, proj_update = 1;
+  if (PRESSED(EQUAL)) depth += ALT(depth_vel) * dt, proj_update = 1;
 #undef PRESSED
 }
 

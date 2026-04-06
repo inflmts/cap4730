@@ -6,6 +6,11 @@ INTRODUCTION:
 
     THERE IS NO ESCAPE
 
+    These files are required:
+
+      * shader.glsl
+      * cage.obj
+
     This submission bundle includes four meshes:
 
       * cow.obj
@@ -28,6 +33,7 @@ USAGE:
 KEYS:
 
       Escape Q  quit
+           Alt  hold for camera micro-adjustment
        W A S D  move camera
          Space  move camera up
      LeftShift  move camera down
