@@ -2,3 +2,4 @@ model
 report.pdf
 data
 *.tar.gz
+*.tgz

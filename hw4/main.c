@@ -39,19 +39,52 @@ typedef struct {
   Vertex *vertices;
   GLuint vaos[2], vbo;
   Mat4 transform;
+  Vec3 ambient;
+  Vec3 diffuse;
 } Mesh;
+
+static const float cam_move_accel = 50.0f;
+static const float cam_move_drag = 5.0f;
+static const float cam_turn_accel = 20.0f;
+static const float cam_turn_drag = 6.0f;
+static const float rotate_vel = 1.0f;
+static const float near = -0.01f;
+static const float far = -20.0f;
+static const float depth_vel = 1.0f;
+
+#define MAX_MESHES 8
+#define DEFAULT_NUM_MESHES 4
+
+static const char *filenames[MAX_MESHES] = {
+  "cow.obj",
+  "venus.obj",
+  "pawn.obj",
+  "flowers.obj"
+};
+
+Mesh cage = {
+  .transform = { 1, 0, 0, 0, 0, 1, 0, 5, 0, 0, 1, 0, 0, 0, 0, 1 },
+  .ambient = { 0.1f, 0.1f, 0.1f },
+  .diffuse = { 0.4f, 0.4f, 0.4f }
+};
 
 static int flat;
 static int zflag;
 static int gflag;
 static int tflag;
-static float depth = 1.25f;
-static int num_meshes = 1;
-static Mesh *meshes;
+static float depth = 1.2f;
+static int num_meshes;
+static Mesh meshes[MAX_MESHES];
 static int current_mesh_index;
-static Mesh *current_mesh;
+static Mesh *current_mesh = &meshes[0];
+
+static int proj_update = 1;
+static float cam_x, cam_y = 1.0f, cam_z;
+static float cam_h, cam_v;
+static float cam_vx, cam_vy, cam_vz, cam_vh, cam_vv;
 
 static GLint proj_location;
+static GLint camera_location;
 static GLint transform_location;
 static GLint tex_location;
 static GLint zflag_location;
@@ -62,114 +95,57 @@ static GLint ambient_location;
 static GLint diffuse_location;
 static GLint specular_location;
 static GLint gloss_location;
-
-static void mat4_multiply(Mat4 *dest, const Mat4 *a, const Mat4 *b)
-{
-  dest->xx = a->xx*b->xx + a->xy*b->yx + a->xz*b->zx + a->xw*b->wx;
-  dest->xy = a->xx*b->xy + a->xy*b->yy + a->xz*b->zy + a->xw*b->wy;
-  dest->xz = a->xx*b->xz + a->xy*b->yz + a->xz*b->zz + a->xw*b->wz;
-  dest->xw = a->xx*b->xw + a->xy*b->yw + a->xz*b->zw + a->xw*b->ww;
-  dest->yx = a->yx*b->xx + a->yy*b->yx + a->yz*b->zx + a->yw*b->wx;
-  dest->yy = a->yx*b->xy + a->yy*b->yy + a->yz*b->zy + a->yw*b->wy;
-  dest->yz = a->yx*b->xz + a->yy*b->yz + a->yz*b->zz + a->yw*b->wz;
-  dest->yw = a->yx*b->xw + a->yy*b->yw + a->yz*b->zw + a->yw*b->ww;
-  dest->zx = a->zx*b->xx + a->zy*b->yx + a->zz*b->zx + a->zw*b->wx;
-  dest->zy = a->zx*b->xy + a->zy*b->yy + a->zz*b->zy + a->zw*b->wy;
-  dest->zz = a->zx*b->xz + a->zy*b->yz + a->zz*b->zz + a->zw*b->wz;
-  dest->zw = a->zx*b->xw + a->zy*b->yw + a->zz*b->zw + a->zw*b->ww;
-  dest->wx = a->wx*b->xx + a->wy*b->yx + a->wz*b->zx + a->ww*b->wx;
-  dest->wy = a->wx*b->xy + a->wy*b->yy + a->wz*b->zy + a->ww*b->wy;
-  dest->wz = a->wx*b->xz + a->wy*b->yz + a->wz*b->zz + a->ww*b->wz;
-  dest->ww = a->wx*b->xw + a->wy*b->yw + a->wz*b->zw + a->ww*b->ww;
-}
-
-static void mat4_multiply_by(Mat4 *dest, const Mat4 *a)
-{
-  Mat4 tmp;
-  mat4_multiply(&tmp, a, dest);
-  *dest = tmp;
-}
-
-static void mat4_multiply3(Mat4 *dest, const Mat4 *a, const Mat4 *b)
-{
-  dest->xx = a->xx*b->xx + a->xy*b->yx + a->xz*b->zx + a->xw*b->wx;
-  dest->xy = a->xx*b->xy + a->xy*b->yy + a->xz*b->zy + a->xw*b->wy;
-  dest->xz = a->xx*b->xz + a->xy*b->yz + a->xz*b->zz + a->xw*b->wz;
-  dest->xw = b->xw;
-  dest->yx = a->yx*b->xx + a->yy*b->yx + a->yz*b->zx + a->yw*b->wx;
-  dest->yy = a->yx*b->xy + a->yy*b->yy + a->yz*b->zy + a->yw*b->wy;
-  dest->yz = a->yx*b->xz + a->yy*b->yz + a->yz*b->zz + a->yw*b->wz;
-  dest->yw = b->yw;
-  dest->zx = a->zx*b->xx + a->zy*b->yx + a->zz*b->zx + a->zw*b->wx;
-  dest->zy = a->zx*b->xy + a->zy*b->yy + a->zz*b->zy + a->zw*b->wy;
-  dest->zz = a->zx*b->xz + a->zy*b->yz + a->zz*b->zz + a->zw*b->wz;
-  dest->zw = b->zw;
-  dest->wx = a->wx*b->xx + a->wy*b->yx + a->wz*b->zx + a->ww*b->wx;
-  dest->wy = a->wx*b->xy + a->wy*b->yy + a->wz*b->zy + a->ww*b->wy;
-  dest->wz = a->wx*b->xz + a->wy*b->yz + a->wz*b->zz + a->ww*b->wz;
-  dest->ww = b->ww;
-}
-
-static void mat4_multiply3_by(Mat4 *dest, const Mat4 *a)
-{
-  Mat4 tmp;
-  mat4_multiply3(&tmp, a, dest);
-  *dest = tmp;
-}
+static GLint intensity_location;
 
 #define vec3_component_op(a, op, b) (Vec3){ (a).x op (b).x, (a).y op (b).y, (a).z op (b).z }
 
-static void cross(Vec3 *dest, const Vec3 *a, const Vec3 *b)
+static Vec3 cross(const Vec3 *a, const Vec3 *b)
 {
-  dest->x = a->y * b->z - a->z * b->y;
-  dest->y = a->z * b->x - a->x * b->z;
-  dest->z = a->x * b->y - a->y * b->x;
+  return (Vec3) {
+    a->y * b->z - a->z * b->y,
+    a->z * b->x - a->x * b->z,
+    a->x * b->y - a->y * b->x
+  };
 }
 
-static GLuint compile_shader(const char *filename, GLenum type)
+static GLuint compile_shader(const char *source, int size, GLenum type)
 {
-  FILE *file = fopen(filename, "rb");
-  fseek(file, 0, SEEK_END);
-
-  int size = ftell(file);
-  if (size == -1) {
-    perror("ftell");
-    exit(-1);
-  }
-
-  char *source = malloc(size);
-  if (!source) {
-    perror("malloc");
-    exit(-1);
-  }
-
-  fseek(file, 0, SEEK_SET);
-  fread(source, 1, size, file);
-  fclose(file);
+  int success;
+  char buf[2048];
 
   GLuint shader = glCreateShader(type);
-  glShaderSource(shader, 1, (const char **)&source, &size);
+  glShaderSource(shader, 1, &source, &size);
   glCompileShader(shader);
-
-  free(source);
-
-  int success;
-  char infoLog[512];
   glGetShaderiv(shader, GL_COMPILE_STATUS, &success);
 
   if (!success) {
-    glGetShaderInfoLog(shader, 512, NULL, infoLog);
-    printf("Failed to compile '%s':\n%s", filename, infoLog);
+    const char *name = type == GL_VERTEX_SHADER ? "vertex" : "fragment";
+    glGetShaderInfoLog(shader, sizeof(buf), NULL, buf);
+    printf("Failed to compile %s shader:\n%s", name, buf);
     exit(-1);
   }
 
   return shader;
 }
 
-static GLuint compile_program(GLuint vertex_shader, GLuint fragment_shader)
+static GLuint compile_program(const char *filename)
 {
   int success;
-  char infoLog[512];
+  char buf[2048];
+
+  FILE *file = fopen(filename, "rb");
+
+  if (!file) {
+    perror(filename);
+    exit(-1);
+  }
+
+  int size = fread(buf, 1, sizeof(buf), file);
+  fclose(file);
+
+  char *define = memchr(buf, '@', size);
+  *define = '1'; GLuint vertex_shader = compile_shader(buf, size, GL_VERTEX_SHADER);
+  *define = '0'; GLuint fragment_shader = compile_shader(buf, size, GL_FRAGMENT_SHADER);
 
   GLuint program = glCreateProgram();
   glAttachShader(program, vertex_shader);
@@ -178,8 +154,8 @@ static GLuint compile_program(GLuint vertex_shader, GLuint fragment_shader)
   glGetProgramiv(program, GL_LINK_STATUS, &success);
 
   if (!success) {
-    glGetProgramInfoLog(program, 512, NULL, infoLog);
-    printf("Failed to link shader program:\n%s", infoLog);
+    glGetProgramInfoLog(program, sizeof(buf), NULL, buf);
+    printf("Failed to link shader program:\n%s", buf);
     exit(-1);
   }
 
@@ -188,9 +164,9 @@ static GLuint compile_program(GLuint vertex_shader, GLuint fragment_shader)
 
 #define Array(T) struct { int size; int capacity; T *items; }
 
-#define append(arr) (typeof((arr)->items))append_impl(arr, sizeof(*(arr)->items))
+#define array_append(arr) (typeof((arr)->items))array_append_impl(arr, sizeof(*(arr)->items))
 
-static void *append_impl(void *arr, int size)
+static void *array_append_impl(void *arr, int size)
 {
   Array(void) *a = arr;
   if (a->size == a->capacity) {
@@ -214,9 +190,6 @@ static void load_mesh(Mesh *mesh, const char *filename)
   Array(Vec3) normals = {0};
   Array(Vec2) texcoords = {0};
   Array(Triangle) triangles = {0};
-  float min_x = HUGE_VALF, max_x = -HUGE_VALF;
-  float min_y = HUGE_VALF, max_y = -HUGE_VALF;
-  float min_z = HUGE_VALF, max_z = -HUGE_VALF;
 
   while (fgets(line, sizeof(line), file)) {
     char *s = line;
@@ -225,26 +198,30 @@ static void load_mesh(Mesh *mesh, const char *filename)
       ++s;
       int count = 0;
       int force_flat = 0;
+      int i;
       Vertex v0, v1;
       while (1) {
         Vertex v2 = {0};
-        int p = strtol(s, &e, 0) - 1;
+        i = strtol(s, &e, 0) - 1;
         if (s == e)
           break;
         s = e;
-        v2.position = positions.items[p];
-        float u = v2.position.x * 4.0f;
-        float v = v2.position.y * 4.0f;
-        v2.texcoord = (Vec2){ u, v };
+        v2.position = positions.items[i];
         if (*s == '/') {
-          do ++s;
-          while (*s != '/');
           ++s;
-          int n = strtol(s, &e, 0) - 1;
-          if (s == e)
-            break;
-          s = e;
-          v2.normal = normals.items[n];
+          if (*s != '/') {
+            i = strtol(s, &e, 0) - 1;
+            s = e;
+            v2.texcoord = texcoords.items[i];
+          }
+          if (*s == '/') {
+            ++s;
+            i = strtol(s, &e, 0) - 1;
+            s = e;
+            v2.normal = normals.items[i];
+          } else {
+            force_flat = 1;
+          }
         } else {
           force_flat = 1;
         }
@@ -257,8 +234,7 @@ static void load_mesh(Mesh *mesh, const char *filename)
         } else {
           Vec3 d1 = vec3_component_op(v1.position, -, v0.position);
           Vec3 d2 = vec3_component_op(v2.position, -, v0.position);
-          Vec3 flat;
-          cross(&flat, &d1, &d2);
+          Vec3 flat = cross(&d1, &d2);
           float invlen = 1.0f / sqrtf(flat.x * flat.x + flat.y * flat.y + flat.z * flat.z);
           flat.x *= invlen;
           flat.y *= invlen;
@@ -271,7 +247,7 @@ static void load_mesh(Mesh *mesh, const char *filename)
             v1.normal = flat;
             v2.normal = flat;
           }
-          *append(&triangles) = (Triangle){{ v0, v1, v2 }};
+          *array_append(&triangles) = (Triangle){{ v0, v1, v2 }};
           v1 = v2;
         }
       }
@@ -281,30 +257,24 @@ static void load_mesh(Mesh *mesh, const char *filename)
         float x = strtof(s, &s);
         float y = strtof(s, &s);
         float z = strtof(s, &s);
-        Vec3 *p = append(&positions);
+        Vec3 *p = array_append(&positions);
         p->x = x;
         p->y = y;
         p->z = z;
-        if (x < min_x) min_x = x;
-        else if (x > max_x) max_x = x;
-        if (y < min_y) min_y = y;
-        else if (y > max_y) max_y = y;
-        if (z < min_z) min_z = z;
-        else if (z > max_z) max_z = z;
       } else if (*s == 'n') {
         ++s;
         float x = strtof(s, &s);
         float y = strtof(s, &s);
         float z = strtof(s, &s);
-        Vec3 *n = append(&normals);
+        Vec3 *n = array_append(&normals);
         n->x = x;
         n->y = y;
         n->z = z;
       } else if (*s == 't') {
         ++s;
-        float x = strtof(s, &s) * 10.0f;
-        float y = strtof(s, &s) * 10.0f;
-        Vec2 *t = append(&texcoords);
+        float x = strtof(s, &s);
+        float y = strtof(s, &s);
+        Vec2 *t = array_append(&texcoords);
         t->x = x;
         t->y = y;
       }
@@ -319,20 +289,33 @@ static void load_mesh(Mesh *mesh, const char *filename)
 
   mesh->num_vertices = triangles.size * 3;
   mesh->vertices = (Vertex *)triangles.items;
-  mesh->transform = (Mat4){ 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, -3, 0, 0, 0, 1 };
+}
+
+static void normalize_mesh(Mesh *mesh)
+{
+  float min_x = HUGE_VALF, max_x = -HUGE_VALF;
+  float min_y = HUGE_VALF, max_y = -HUGE_VALF;
+  float min_z = HUGE_VALF, max_z = -HUGE_VALF;
+
+  for (int i = 0; i < mesh->num_vertices; ++i) {
+    Vec3 *pos = &mesh->vertices[i].position;
+    if (pos->x < min_x) min_x = pos->x;
+    else if (pos->x > max_x) max_x = pos->x;
+    if (pos->y < min_y) min_y = pos->y;
+    else if (pos->y > max_y) max_y = pos->y;
+    if (pos->z < min_z) min_z = pos->z;
+    else if (pos->z > max_z) max_z = pos->z;
+  }
 
   float cx = (min_x + max_x) * 0.5f;
-  float cy = (min_y + max_y) * 0.5f;
   float cz = (min_z + max_z) * 0.5f;
   float scale = 2.0f / fmax(max_x - min_x, fmax(max_y - min_y, max_z - min_z));
 
   for (int i = 0; i < mesh->num_vertices; ++i) {
-    Vertex *v = &mesh->vertices[i];
-    v->position.x = (v->position.x - cx) * scale;
-    v->position.y = (v->position.y - cy) * scale;
-    v->position.z = (v->position.z - cz) * scale;
-    v->texcoord.x *= scale;
-    v->texcoord.y *= scale;
+    Vec3 *v = &mesh->vertices[i].position;
+    v->x = (v->x - cx) * scale;
+    v->y = (v->y - min_y) * scale;
+    v->z = (v->z - cz) * scale;
   }
 }
 
@@ -371,36 +354,35 @@ static void render_mesh(Mesh *mesh)
   if (mesh == current_mesh) {
     glUniform3f(ambient_location, 0.0f, 0.1f, 0.4f);
     glUniform3f(diffuse_location, 0.0f, 0.1f, 0.4f);
-    glUniform3f(specular_location, 1.0f, 1.0f, 1.0f);
     glUniform1f(gloss_location, flat ? 4.0f : 16.0f);
   } else {
-    glUniform3f(ambient_location, 0.2f, 0.2f, 0.2f);
-    glUniform3f(diffuse_location, 0.4f, 0.4f, 0.4f);
-    glUniform3f(specular_location, 0.5f, 0.5f, 0.5f);
-    glUniform1f(gloss_location, 2.0f);
+    glUniform3f(ambient_location, mesh->ambient.x, mesh->ambient.y, mesh->ambient.z);
+    glUniform3f(diffuse_location, mesh->diffuse.x, mesh->diffuse.y, mesh->diffuse.z);
+    glUniform1f(gloss_location, 16.0f);
   }
   glDrawArrays(GL_TRIANGLES, 0, mesh->num_vertices);
 }
 
-static void resize_callback(GLFWwindow* window, int width, int height)
+static void rotate_mesh(Mesh *mesh, float angle)
 {
-  float near = -0.1f;
-  float far = -10.0f;
-  float proj[] = {
-    depth, 0, 0, 0,
-    0, depth * width / height, 0, 0,
-    0, 0, (far + near) / (near - far), 2.0f * far * near / (far - near),
-    0, 0, -1, 0
-  };
-  glUniformMatrix4fv(proj_location, 1, GL_TRUE, proj);
-  glViewport(0, 0, width, height);
+  float c = cosf(angle), s = sinf(angle);
+  float xx = mesh->transform.xx * c - mesh->transform.zx * s;
+  float xy = mesh->transform.xy * c - mesh->transform.zy * s;
+  float xz = mesh->transform.xz * c - mesh->transform.zz * s;
+  float zx = mesh->transform.xx * s + mesh->transform.zx * c;
+  float zy = mesh->transform.xy * s + mesh->transform.zy * c;
+  float zz = mesh->transform.xz * s + mesh->transform.zz * c;
+  mesh->transform.xx = xx;
+  mesh->transform.xy = xy;
+  mesh->transform.xz = xz;
+  mesh->transform.zx = zx;
+  mesh->transform.zy = zy;
+  mesh->transform.zz = zz;
 }
 
-static void update_proj(GLFWwindow* window)
+static void resize_callback(GLFWwindow* window, int width, int height)
 {
-  int width, height;
-  glfwGetFramebufferSize(window, &width, &height);
-  resize_callback(window, width, height);
+  proj_update = 1;
 }
 
 static void key_callback(GLFWwindow *window, int key, int scancode, int action, int mods)
@@ -425,195 +407,62 @@ static void key_callback(GLFWwindow *window, int key, int scancode, int action, 
       glUniform1i(tflag_location, tflag);
     } else if (key == GLFW_KEY_0) {
       depth = 1.25f;
-      update_proj(window);
-    } else if (key == GLFW_KEY_MINUS) {
-      depth -= 0.125f;
-      update_proj(window);
-    } else if (key == GLFW_KEY_EQUAL) {
-      depth += 0.125f;
-      update_proj(window);
+      proj_update = 1;
     }
   }
 }
 
-static void rotate_x(float angle)
+static void process_input(GLFWwindow *window, float dt)
 {
-  float s = sinf(angle);
-  float c = cosf(angle);
-  Mat4 matrix = {
-    1, 0, 0, 0,
-    0, c, -s, 0,
-    0, s, c, 0,
-    0, 0, 0, 1
-  };
-  mat4_multiply3_by(&current_mesh->transform, &matrix);
-}
-
-static void rotate_y(float angle)
-{
-  float s = sinf(angle);
-  float c = cosf(angle);
-  Mat4 matrix = {
-    c, 0, s, 0,
-    0, 1, 0, 0,
-    -s, 0, c, 0,
-    0, 0, 0, 1
-  };
-  mat4_multiply3_by(&current_mesh->transform, &matrix);
-}
-
-static void rotate_z(float angle)
-{
-  float s = sinf(angle);
-  float c = cosf(angle);
-  Mat4 matrix = {
-    c, -s, 0, 0,
-    s, c, 0, 0,
-    0, 0, 1, 0,
-    0, 0, 0, 1
-  };
-  mat4_multiply3_by(&current_mesh->transform, &matrix);
-}
-
-static void magnify(float scale)
-{
-  Mat4 matrix = {
-    scale, 0, 0, 0,
-    0, scale, 0, 0,
-    0, 0, scale, 0,
-    0, 0, 0, 1
-  };
-  mat4_multiply3_by(&current_mesh->transform, &matrix);
-}
-
-static void helicopter(float angle)
-{
-  float x0 = meshes[0].transform.xw;
-  float y0 = meshes[0].transform.yw;
-  float z0 = meshes[0].transform.zw;
-  float x1 = meshes[1].transform.xw;
-  float y1 = meshes[1].transform.yw;
-  float z1 = meshes[1].transform.zw;
-  float dx = x1 - x0;
-  float dy = y1 - y0;
-  float dz = z1 - z0;
-
-  if (!dx && !dy && !dz)
-    return;
-
-  float s = sinf(angle);
-  float c = cosf(angle);
-  float h = hypotf(dx, dz);
-  float k = hypotf(h, dy);
-
-  Mat4 m0;
-  Mat4 m1 = {
-    1, 0, 0, -x0,
-    0, 1, 0, -y0,
-    0, 0, 1, -z0,
-    0, 0, 0, 1
-  };
-  Mat4 m2 = {
-    dx/h, 0, dz/h, 0,
-    0, 1, 0, 0,
-    -dz/h, 0, dx/h, 0,
-    0, 0, 0, 1
-  };
-  Mat4 m3 = {
-    h/k, dy/k, 0, 0,
-    -dy/k, h/k, 0, 0,
-    0, 0, 1, 0,
-    0, 0, 0, 1
-  };
-  Mat4 m4 = {
-    1, 0, 0, 0,
-    0, c, -s, 0,
-    0, s, c, 0,
-    0, 0, 0, 1
-  };
-  Mat4 m5 = {
-    h/k, -dy/k, 0, 0,
-    dy/k, h/k, 0, 0,
-    0, 0, 1, 0,
-    0, 0, 0, 1
-  };
-  Mat4 m6 = {
-    dx/h, 0, -dz/h, 0,
-    0, 1, 0, 0,
-    dz/h, 0, dx/h, 0,
-    0, 0, 0, 1
-  };
-  Mat4 m7 = {
-    1, 0, 0, x0,
-    0, 1, 0, y0,
-    0, 0, 1, z0,
-    0, 0, 0, 1
-  };
-
-  mat4_multiply(&m0, &m2, &m1);
-  mat4_multiply(&m1, &m3, &m0);
-  mat4_multiply(&m0, &m4, &m1);
-  mat4_multiply(&m1, &m5, &m0);
-  mat4_multiply(&m0, &m6, &m1);
-  mat4_multiply(&m1, &m7, &m0);
-
-  for (int i = 0; i < num_meshes; ++i)
-    mat4_multiply_by(&meshes[i].transform, &m1);
-}
-
-static void process_input(GLFWwindow *window)
-{
-  if (!current_mesh)
-    return;
-  if (glfwGetKey(window, GLFW_KEY_A))
-    current_mesh->transform.xw -= 0.02f;
-  if (glfwGetKey(window, GLFW_KEY_D))
-    current_mesh->transform.xw += 0.02f;
-  if (glfwGetKey(window, GLFW_KEY_S))
-    current_mesh->transform.yw -= 0.02f;
-  if (glfwGetKey(window, GLFW_KEY_W))
-    current_mesh->transform.yw += 0.02f;
-  if (glfwGetKey(window, GLFW_KEY_Z))
-    current_mesh->transform.zw += 0.02f;
-  if (glfwGetKey(window, GLFW_KEY_X))
-    current_mesh->transform.zw -= 0.02f;
-  if (glfwGetKey(window, GLFW_KEY_DOWN))
-    rotate_x(0.1f);
-  if (glfwGetKey(window, GLFW_KEY_UP))
-    rotate_x(-0.1f);
-  if (glfwGetKey(window, GLFW_KEY_RIGHT))
-    rotate_y(0.1f);
-  if (glfwGetKey(window, GLFW_KEY_LEFT))
-    rotate_y(-0.1f);
-  if (glfwGetKey(window, GLFW_KEY_LEFT_BRACKET))
-    rotate_z(0.1f);
-  if (glfwGetKey(window, GLFW_KEY_RIGHT_BRACKET))
-    rotate_z(-0.1f);
-  if (glfwGetKey(window, GLFW_KEY_I))
-    magnify(1.1f);
-  if (glfwGetKey(window, GLFW_KEY_O))
-    magnify(1.0f / 1.1f);
-  if (num_meshes >= 2 && glfwGetKey(window, GLFW_KEY_SPACE))
-    helicopter(0.1f);
-  if (num_meshes >= 2 && glfwGetKey(window, GLFW_KEY_BACKSPACE))
-    helicopter(-0.1f);
+#define PRESSED(key) glfwGetKey(window, GLFW_KEY_ ## key)
+  if (PRESSED(A)) cam_vx -= cam_move_accel * cosf(cam_h) * dt, cam_vz += cam_move_accel * sinf(cam_h) * dt;
+  if (PRESSED(D)) cam_vx += cam_move_accel * cosf(cam_h) * dt, cam_vz -= cam_move_accel * sinf(cam_h) * dt;
+  if (PRESSED(W)) cam_vz -= cam_move_accel * cosf(cam_h) * dt, cam_vx -= cam_move_accel * sinf(cam_h) * dt;
+  if (PRESSED(S)) cam_vz += cam_move_accel * cosf(cam_h) * dt, cam_vx += cam_move_accel * sinf(cam_h) * dt;
+  if (PRESSED(LEFT_SHIFT))  cam_vy -= cam_move_accel * dt;
+  if (PRESSED(SPACE))       cam_vy += cam_move_accel * dt;
+  if (PRESSED(RIGHT))       cam_vh -= cam_turn_accel * dt;
+  if (PRESSED(LEFT))        cam_vh += cam_turn_accel * dt;
+  if (PRESSED(DOWN))        cam_vv -= cam_turn_accel * dt;
+  if (PRESSED(UP))          cam_vv += cam_turn_accel * dt;
+  if (PRESSED(LEFT_BRACKET))  rotate_mesh(current_mesh, -rotate_vel * dt);
+  if (PRESSED(RIGHT_BRACKET)) rotate_mesh(current_mesh, rotate_vel * dt);
+  if (PRESSED(MINUS)) depth -= depth_vel * dt, proj_update = 1;
+  if (PRESSED(EQUAL)) depth += depth_vel * dt, proj_update = 1;
+#undef PRESSED
 }
 
 int main(int argc, const char **argv)
 {
-  static const char *default_filenames[] = { "cow.obj" };
-  const char **filenames = default_filenames;
-
-  if (argc > 1) {
-    num_meshes = argc - 1;
-    filenames = argv + 1;
+  for (int i = 1; i < argc; ++i) {
+    const char *arg = argv[i];
+    if (num_meshes < MAX_MESHES)
+      filenames[num_meshes++] = arg;
   }
 
-  meshes = malloc(num_meshes * sizeof(Mesh));
-  current_mesh = &meshes[0];
+  if (!num_meshes)
+    num_meshes = DEFAULT_NUM_MESHES;
 
-  for (int i = 0; i < num_meshes; ++i)
-    load_mesh(&meshes[i], filenames[i]);
+  load_mesh(&cage, "cage.obj");
+
+  for (int i = 0; i < num_meshes; ++i) {
+    Mesh *mesh = &meshes[i];
+    load_mesh(mesh, filenames[i]);
+    normalize_mesh(mesh);
+    float angle = 2 * PI * i / num_meshes;
+    float c = cosf(angle);
+    float s = sinf(angle);
+    mesh->transform = (Mat4){
+      c, 0, -s, 2.0f * s,
+      0, 1, 0, 0,
+      s, 0, c, -2.0f * c,
+      0, 0, 0, 1
+    };
+    mesh->ambient = (Vec3){ 0.25f, 0.1f, 0.0f };
+    mesh->diffuse = (Vec3){ 0.5f, 0.2f, 0.0f };
+  }
+
+  // ---- Initialize GLFW & OpenGL
 
   glfwInit();
   glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
@@ -621,7 +470,7 @@ int main(int argc, const char **argv)
   glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
   glfwWindowHintString(GLFW_WAYLAND_APP_ID, "model-viewer");
 
-  GLFWwindow* window = glfwCreateWindow(800, 600, "Model Viewer", NULL, NULL);
+  GLFWwindow *window = glfwCreateWindow(800, 600, "Model Viewer", NULL, NULL);
 
   if (!window) {
     printf("Failed to create GLFW window\n");
@@ -634,12 +483,7 @@ int main(int argc, const char **argv)
 
   glewInit();
 
-  GLuint vertex_shader = compile_shader("vertex.glsl", GL_VERTEX_SHADER);
-  GLuint fragment_shader = compile_shader("fragment.glsl", GL_FRAGMENT_SHADER);
-  GLuint program = compile_program(vertex_shader, fragment_shader);
-
-  glDeleteShader(vertex_shader);
-  glDeleteShader(fragment_shader);
+  GLuint program = compile_program("shader.glsl");
 
   glEnable(GL_DEPTH_TEST);
   glEnable(GL_CULL_FACE);
@@ -648,6 +492,7 @@ int main(int argc, const char **argv)
   glUseProgram(program);
 
   proj_location = glGetUniformLocation(program, "proj");
+  camera_location = glGetUniformLocation(program, "camera");
   transform_location = glGetUniformLocation(program, "transform");
   tex_location = glGetUniformLocation(program, "tex");
   zflag_location = glGetUniformLocation(program, "zflag");
@@ -658,16 +503,17 @@ int main(int argc, const char **argv)
   diffuse_location = glGetUniformLocation(program, "diffuse");
   specular_location = glGetUniformLocation(program, "specular");
   gloss_location = glGetUniformLocation(program, "gloss");
+  intensity_location = glGetUniformLocation(program, "intensity");
 
-  update_proj(window);
-
+  prepare_mesh(&cage);
   for (int i = 0; i < num_meshes; ++i)
     prepare_mesh(&meshes[i]);
 
-  glUniform3f(light_location, 0.6f, 0.0f, 0.8f);
+  glUniform3f(light_location, 0.0f, 1.5f, 0.0f);
+  glUniform3f(specular_location, 1.0f, 1.0f, 1.0f);
+  glUniform1f(intensity_location, 10.0f);
 
-  // texture
-  // -------
+  // ---- Generate Texture
 
   static const float checkerboard[] = {
     1, 1, 1, .8, .8, .8,
@@ -681,22 +527,69 @@ int main(int argc, const char **argv)
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
   glGenerateMipmap(GL_TEXTURE_2D);
   glUniform1i(tex_location, 0);
-  //glActiveTexture(GL_TEXTURE0);
-  //glBindTexture(GL_TEXTURE_2D, tex);
 
-  // main loop
-  // ---------
+  glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+
+  // ---- Main Loop
+
+  float prev_time = glfwGetTime();
 
   while (!glfwWindowShouldClose(window))
   {
-    process_input(window);
+    float current_time = glfwGetTime();
+    float dt = current_time - prev_time;
+    prev_time = current_time;
 
-    if (gflag)
-      glClearColor(0.3f, 0.3f, 0.2f, 1.0f);
-    else
-      glClearColor(0.2f, 0.3f, 0.3f, 1.0f);
+    process_input(window, dt);
+
+    if (proj_update) {
+      int width, height;
+      glfwGetFramebufferSize(window, &width, &height);
+      float proj[] = {
+        depth * height / width, 0, 0, 0,
+        0, depth, 0, 0,
+        0, 0, (far + near) / (near - far), 2.0f * far * near / (far - near),
+        0, 0, -1, 0
+      };
+      glUniformMatrix4fv(proj_location, 1, GL_TRUE, proj);
+      glViewport(0, 0, width, height);
+      proj_update = 0;
+    }
+
+    cam_x += (cam_vx -= cam_vx * cam_move_drag * dt) * dt;
+    cam_y += (cam_vy -= cam_vy * cam_move_drag * dt) * dt;
+    cam_z += (cam_vz -= cam_vz * cam_move_drag * dt) * dt;
+    cam_h += (cam_vh -= cam_vh * cam_turn_drag * dt) * dt;
+    cam_v += (cam_vv -= cam_vv * cam_turn_drag * dt) * dt;
+
+#define CLAMP(x, v, min, max) \
+    if (x < min) x = min, v = 0; \
+    else if (x > max) x = max, v = 0
+    CLAMP(cam_x, cam_vx, -4.9f, 4.9f);
+    CLAMP(cam_y, cam_vy, 0.1f, 9.9f);
+    CLAMP(cam_z, cam_vz, -4.9f, 4.9f);
+    CLAMP(cam_v, cam_vv, -0.5f * PI, 0.5f * PI);
+#undef CLAMP
+
+    float ch = cosf(cam_h);
+    float sh = sinf(cam_h);
+    float cv = cosf(cam_v);
+    float sv = sinf(cam_v);
+    float svsh = sv * sh;
+    float svch = sv * ch;
+    float cvsh = cv * sh;
+    float cvch = cv * ch;
+    float camera[] = {
+      ch, 0, -sh, -(ch * cam_x - sh * cam_z),
+      svsh, cv, svch, -(svsh * cam_x + cv * cam_y + svch * cam_z),
+      cvsh, -sv, cvch, -(cvsh * cam_x - sv * cam_y + cvch * cam_z),
+      0, 0, 0, 1
+    };
+    glUniformMatrix4fv(camera_location, 1, GL_TRUE, camera);
+
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
+    render_mesh(&cage);
     for (int i = 0; i < num_meshes; ++i)
       render_mesh(&meshes[i]);
 

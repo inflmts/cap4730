@@ -1,22 +1,19 @@
 model: main.c
-	gcc -Wall -o $@ $< -lglfw -lGLEW -lGL -lm
+	gcc -Wall -O2 -o $@ $< -lglfw -lGLEW -lGL -lm
 
 test: model
-	./model cow.obj
+	./model
 
-test2: model
-	./model cow.obj flowers.obj
+dist: hw4.tar.gz
 
-dist: hw3.tar.gz
-
-hw3.tar.gz: \
+hw4.tar.gz: \
 	README Makefile report.pdf \
-	main.c vertex.glsl fragment.glsl \
-	cow.obj flowers.obj
+	main.c shader.glsl \
+	cage.obj cow.obj venus.obj pawn.obj flowers.obj
 	tar -czhf $@ $^
 
 report.pdf: report.html
 	chromium --headless --disable-gpu --print-to-pdf=$@ \
 	--no-pdf-header-footer $<
 
-.PHONY: test test2 dist
+.PHONY: test dist

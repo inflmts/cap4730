@@ -1,10 +1,18 @@
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
-  CAP4730 - Assignment 3
+  CAP4730 - Assignment 4
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 INTRODUCTION:
 
-    This submission bundle includes two meshes, cow.obj and flowers.obj.
+    THERE IS NO ESCAPE
+
+    This submission bundle includes four meshes:
+
+      * cow.obj
+      * venus.obj
+      * pawn.obj
+      * flowers.obj
+
     More meshes are available at:
 
     https://www.dropbox.com/s/ffejwevoylh4kjz/data.tgz
@@ -19,28 +27,29 @@ USAGE:
 
 KEYS:
 
-    Escape Q    quit
-    Tab         switch between objects
-    W A S D     move object
-    Z X         move object closer/farther
-    I O         scale object
-    [ ] Arrows  rotate object
-    Space       spin around common axis (2+ objects)
-    Backspace   spin other way
-    F           toggle normal/flat shading
-    G           toggle gouraud/phong shading, toggle z/z'
-    Y           toggle depth visualization
-    T           toggle texture
+      Escape Q  quit
+       W A S D  move camera
+         Space  move camera up
+     LeftShift  move camera down
+        Arrows  rotate camera
+           Tab  switch between objects
+           [ ]  rotate object
+             F  toggle flat shading
+             G  toggle gouraud/phong shading, z/z'
+             Y  toggle depth visualization
+             T  toggle texture
+           - =  adjust depth
+             0  reset depth
 
 EXAMPLES:
 
     ./model
 
-        View default object (cow.obj).
+        View default objects.
 
     ./model cow.obj
 
-        Same as above, but explicit.
+        View one object.
 
     ./model cow.obj flowers.obj
 
